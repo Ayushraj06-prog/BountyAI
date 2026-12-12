@@ -1,0 +1,8 @@
+{
+  "name": "BountyAI",
+  "description": "Modular AI-powered bug bounty research, scope authorization, and vulnerability intelligence platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
