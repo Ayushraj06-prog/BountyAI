@@ -48,6 +48,10 @@ import type {
   JsBundleAnalysisResult,
   PassiveAuditRequest,
   PassiveLiveAuditResult,
+  BountyPlatformId,
+  PlatformImportRequest,
+  PlatformImportResult,
+  PlatformSearchResponse,
   ValidationStatus,
 } from '../shared/types.ts';
 
@@ -520,6 +524,29 @@ export const api = {
 
   runAutoTriage: async (body: AutoTriageRequest): Promise<AutoTriageResult> => {
     const res = await requestJson<{ result: AutoTriageResult }>('/api/automation/auto-triage', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.result;
+  },
+
+  // ProgramIntelligenceAgent: Direct HackerOne & Bugcrowd Sync
+  searchPlatformPrograms: async (params: {
+    platform?: 'all' | BountyPlatformId;
+    q?: string;
+    bountyOnly?: boolean;
+    limit?: number;
+  }): Promise<PlatformSearchResponse> => {
+    const sp = new URLSearchParams();
+    if (params.platform) sp.set('platform', params.platform);
+    if (params.q) sp.set('q', params.q);
+    if (params.bountyOnly) sp.set('bountyOnly', 'true');
+    if (params.limit) sp.set('limit', String(params.limit));
+    return requestJson<PlatformSearchResponse>(`/api/platforms/search?${sp.toString()}`);
+  },
+
+  importPlatformProgram: async (body: PlatformImportRequest): Promise<PlatformImportResult> => {
+    const res = await requestJson<{ result: PlatformImportResult }>('/api/platforms/import', {
       method: 'POST',
       body: JSON.stringify(body),
     });

@@ -40,8 +40,8 @@ interface TaskRow {
 const AGENT_REGISTRY: Array<Omit<AgentDescriptor, 'activeTasks' | 'completedTasks'>> = [
   {
     name: 'ProgramIntelligenceAgent',
-    role: 'Validates authorization policies, restrictions, and ambiguous scope clauses',
-    supportedTasks: ['AUDIT_PROGRAM_POLICY'],
+    role: 'Imports HackerOne/Bugcrowd scopes, validates authorization policies, restrictions, and ambiguous clauses',
+    supportedTasks: ['AUDIT_PROGRAM_POLICY', 'IMPORT_PLATFORM_PROGRAM'],
     requiresHumanApprovalForExternal: true,
   },
   {
@@ -255,6 +255,40 @@ export class CentralOrchestrator {
         targetRef: id,
       });
     }
+
+    return this.getTask(id)!;
+  }
+
+  public recordExternalAgentTask(input: {
+    programId: string;
+    agentName: AgentName;
+    taskType: string;
+    payload?: Record<string, unknown>;
+    result: Record<string, unknown>;
+  }): AgentTaskRecord {
+    const id = `tsk_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    const safePayload = redactSensitiveObject(input.payload ?? {});
+    const safeResult = redactSensitiveObject(input.result);
+
+    this.db
+      .prepare(
+        `INSERT INTO agent_tasks (
+          id, program_id, session_id, agent_name, task_type, status,
+          depends_on_task_id, payload_json, result_json, retry_count, max_retries,
+          error_message, created_at, updated_at
+        ) VALUES (?, ?, NULL, ?, ?, 'COMPLETED', NULL, ?, ?, 0, 3, NULL, ?, ?)`,
+      )
+      .run(
+        id,
+        input.programId,
+        input.agentName,
+        input.taskType,
+        JSON.stringify(safePayload),
+        JSON.stringify(safeResult),
+        now,
+        now,
+      );
 
     return this.getTask(id)!;
   }

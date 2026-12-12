@@ -6,6 +6,7 @@ import type {
   ProgramSummary,
 } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { PlatformImportCard } from './PlatformImportCard.tsx';
 
 interface ProgramManagerPanelProps {
   programs: ProgramSummary[];
@@ -62,6 +63,7 @@ export const ProgramManagerPanel: React.FC<ProgramManagerPanelProps> = ({
   const [policyNotice, setPolicyNotice] = useState<string | null>(null);
   const [policyBusy, setPolicyBusy] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [showPlatformImporter, setShowPlatformImporter] = useState(true);
 
   const handleCreateProgram = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,15 +155,38 @@ export const ProgramManagerPanel: React.FC<ProgramManagerPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Program &amp; Policy Manager
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Maintain explicit authorization records, rate limits, request budgets, and parsed policy
-          restrictions. Ambiguous clauses are automatically flagged for human review.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Program &amp; Policy Manager
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Import live programs directly from HackerOne &amp; Bugcrowd, or maintain manual
+            authorization records, rate limits, request budgets, and parsed policy restrictions.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowPlatformImporter((prev) => !prev)}
+          className="px-4 py-2 text-xs font-medium text-[#1D4ED8] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0 self-start md:self-auto"
+        >
+          {showPlatformImporter
+            ? 'Hide HackerOne / Bugcrowd Sync'
+            : 'Import from HackerOne / Bugcrowd'}
+        </button>
       </div>
+
+      {showPlatformImporter && (
+        <PlatformImportCard
+          activeProgram={activeProgram}
+          onImported={async (res) => {
+            await onRefresh();
+            onSelectProgram(res.program.id);
+          }}
+          onOpenScopeStudio={onOpenScopeStudio}
+        />
+      )}
 
       {/* Inline Create Program Form (triggered from Top Bar "New Program") */}
       {showCreateModal && (

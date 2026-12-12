@@ -773,5 +773,58 @@ export interface AutoTriageResult {
   summary: string;
 }
 
+// ==========================================
+// PLATFORM SYNC AGENT (HACKERONE / BUGCROWD)
+// ==========================================
+export type BountyPlatformId = 'hackerone' | 'bugcrowd';
+
+export interface PlatformCatalogItem {
+  platform: BountyPlatformId;
+  handle: string;
+  name: string;
+  url: string;
+  website: string;
+  offersBounties: boolean;
+  maxPayout: number | null;
+  safeHarbor: string;
+  submissionState: string;
+  inScopeCount: number;
+  outOfScopeCount: number;
+  sampleTargets: string[];
+}
+
+export interface PlatformSearchResponse {
+  items: PlatformCatalogItem[];
+  totalCatalogPrograms: number;
+  hackeroneCount: number;
+  bugcrowdCount: number;
+  cachedAt: string;
+}
+
+export interface PlatformImportRequest {
+  mode: 'live' | 'export';
+  platform: BountyPlatformId;
+  handleOrUrl?: string;
+  programNameOverride?: string;
+  rawExportContent?: string;
+  exportFileName?: string;
+  existingProgramId?: string;
+  authorizeImmediately?: boolean;
+}
+
+export interface PlatformImportResult {
+  platform: BountyPlatformId;
+  sourceUsed: string;
+  program: Program;
+  createdNewProgram: boolean;
+  allowRulesAdded: number;
+  excludeRulesAdded: number;
+  skippedDuplicates: number;
+  nonNetworkAssetsDocumented: string[];
+  ambiguityFlagsCount: number;
+  agentTaskId: string;
+  summary: string;
+}
+
 
 

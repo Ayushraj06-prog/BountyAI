@@ -4,6 +4,7 @@ import type { AiResearchAnalyst } from '../agents/aiResearchAnalyst.ts';
 import type { AssetIntelligenceAgent } from '../agents/assetIntelligenceAgent.ts';
 import type { EndpointIntelligenceAgent } from '../agents/endpointIntelligenceAgent.ts';
 import type { HelpGuideAgent } from '../agents/helpGuideAgent.ts';
+import type { PlatformSyncAgent } from '../agents/platformSyncAgent.ts';
 import type { ReportGenerationAgent } from '../agents/reportGenerationAgent.ts';
 import type { VulnerabilityIntelligenceAgent } from '../agents/vulnerabilityIntelligenceAgent.ts';
 import type { UnifiedLlmClient } from '../ai/llmProvider.ts';
@@ -274,6 +275,34 @@ const autoTriageSchema = z.object({
   runAgentsWorkflow: z.boolean().optional(),
 });
 
+const platformImportSchema = z
+  .object({
+    mode: z.enum(['live', 'export']),
+    platform: z.enum(['hackerone', 'bugcrowd']),
+    handleOrUrl: z.string().trim().max(500).optional(),
+    programNameOverride: z.string().trim().max(120).optional(),
+    rawExportContent: z.string().max(500_000).optional(),
+    exportFileName: z.string().trim().max(260).optional(),
+    existingProgramId: z.string().trim().max(80).optional(),
+    authorizeImmediately: z.boolean().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === 'live' && (!val.handleOrUrl || val.handleOrUrl.length < 1)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['handleOrUrl'],
+        message: 'Enter a HackerOne or Bugcrowd handle or program URL.',
+      });
+    }
+    if (val.mode === 'export' && (!val.rawExportContent || val.rawExportContent.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rawExportContent'],
+        message: 'Upload or paste a HackerOne/Bugcrowd CSV or JSON scope export.',
+      });
+    }
+  });
+
 export function createApiRouter(deps: {
   config: AppConfig;
   programService: ProgramService;
@@ -289,6 +318,7 @@ export function createApiRouter(deps: {
   vulnAgent: VulnerabilityIntelligenceAgent;
   aiAnalyst: AiResearchAnalyst;
   helpAgent: HelpGuideAgent;
+  platformSyncAgent: PlatformSyncAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   automationService: AutomationService;
@@ -311,6 +341,7 @@ export function createApiRouter(deps: {
     vulnAgent,
     aiAnalyst,
     helpAgent,
+    platformSyncAgent,
     reportAgent,
     orchestrator,
     automationService,
@@ -1039,6 +1070,52 @@ export function createApiRouter(deps: {
       res.json({ result });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Auto-triage failed' });
+    }
+  });
+
+  // ProgramIntelligenceAgent: Direct HackerOne & Bugcrowd Platform Catalog Search & Scope Import
+  router.get('/platforms/search', async (req, res) => {
+    const rawPlatform = typeof req.query.platform === 'string' ? req.query.platform.toLowerCase() : 'all';
+    const platform =
+      rawPlatform === 'hackerone' || rawPlatform === 'bugcrowd' ? rawPlatform : 'all';
+    const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const bountyOnly = req.query.bountyOnly === 'true';
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) || 24 : 24;
+
+    try {
+      const data = await platformSyncAgent.searchCatalog({
+        platform,
+        query,
+        bountyOnly,
+        limit,
+      });
+      res.json(data);
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to fetch HackerOne/Bugcrowd program catalog right now.',
+      });
+    }
+  });
+
+  router.post('/platforms/import', async (req, res) => {
+    const parsed = platformImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Validation failed',
+        details: parsed.error.flatten(),
+      });
+      return;
+    }
+    try {
+      const result = await platformSyncAgent.importProgram(parsed.data);
+      res.status(result.createdNewProgram ? 201 : 200).json({ result });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Platform scope import failed',
+      });
     }
   });
 

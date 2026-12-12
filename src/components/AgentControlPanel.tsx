@@ -7,6 +7,7 @@ import type {
   ProgramSummary,
 } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { PlatformImportCard } from './PlatformImportCard.tsx';
 
 interface AgentControlPanelProps {
   programs: ProgramSummary[];
@@ -54,6 +55,7 @@ export const AgentControlPanel: React.FC<AgentControlPanelProps> = ({
   const [requireApproval, setRequireApproval] = useState(false);
   const [autoExecute, setAutoExecute] = useState(true);
   const [enqueuing, setEnqueuing] = useState(false);
+  const [showPlatformSync, setShowPlatformSync] = useState(true);
 
   const loadOrchestrator = async () => {
     try {
@@ -198,6 +200,32 @@ export const AgentControlPanel: React.FC<AgentControlPanelProps> = ({
           {notice}
         </div>
       )}
+
+      {/* ProgramIntelligenceAgent Direct Platform Sync (HackerOne & Bugcrowd) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-500">
+            ProgramIntelligenceAgent · External Scope Sync
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowPlatformSync((prev) => !prev)}
+            className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+          >
+            {showPlatformSync ? 'Collapse Platform Sync' : 'Expand HackerOne / Bugcrowd Sync'}
+          </button>
+        </div>
+        {showPlatformSync && (
+          <PlatformImportCard
+            activeProgram={activeProgram}
+            onImported={async (res) => {
+              setNotice(res.summary);
+              await Promise.all([loadOrchestrator(), onRefreshGlobal()]);
+              onSelectProgram(res.program.id);
+            }}
+          />
+        )}
+      </div>
 
       {/* 8-Agent Registry */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">

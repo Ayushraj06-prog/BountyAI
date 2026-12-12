@@ -6,6 +6,7 @@ import type {
   ScopeRuleType,
 } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { PlatformImportCard } from './PlatformImportCard.tsx';
 
 interface ScopeStudioPanelProps {
   programs: ProgramSummary[];
@@ -32,6 +33,7 @@ export const ScopeStudioPanel: React.FC<ScopeStudioPanelProps> = ({
 
   const [filterAction, setFilterAction] = useState<'ALL' | 'ALLOW' | 'EXCLUDE'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showPlatformSync, setShowPlatformSync] = useState(false);
 
   const filteredRules = useMemo(() => {
     const rules = activeProgram?.scopeRules ?? [];
@@ -95,21 +97,41 @@ export const ScopeStudioPanel: React.FC<ScopeStudioPanelProps> = ({
           </p>
         </div>
 
-        <div className="w-full md:w-72">
-          <label className="block text-xs font-medium text-slate-500 mb-1">Target Program</label>
-          <select
-            value={activeProgram?.id ?? ''}
-            onChange={(e) => onSelectProgram(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-full sm:w-64">
+            <label className="block text-xs font-medium text-slate-500 mb-1">Target Program</label>
+            <select
+              value={activeProgram?.id ?? ''}
+              onChange={(e) => onSelectProgram(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            >
+              {programs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.authorizationStatus})
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPlatformSync((prev) => !prev)}
+            className="px-3.5 py-2 text-xs font-medium text-[#1D4ED8] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0"
           >
-            {programs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.authorizationStatus})
-              </option>
-            ))}
-          </select>
+            {showPlatformSync ? 'Hide Platform Sync' : 'Sync from HackerOne / Bugcrowd'}
+          </button>
         </div>
       </div>
+
+      {showPlatformSync && (
+        <PlatformImportCard
+          activeProgram={activeProgram}
+          defaultSyncIntoActive
+          onImported={async (res) => {
+            await onRefresh();
+            onSelectProgram(res.program.id);
+          }}
+        />
+      )}
 
       {activeProgram ? (
         <>

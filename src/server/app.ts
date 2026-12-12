@@ -3,6 +3,7 @@ import { AiResearchAnalyst } from './agents/aiResearchAnalyst.ts';
 import { AssetIntelligenceAgent } from './agents/assetIntelligenceAgent.ts';
 import { EndpointIntelligenceAgent } from './agents/endpointIntelligenceAgent.ts';
 import { HelpGuideAgent } from './agents/helpGuideAgent.ts';
+import { PlatformSyncAgent } from './agents/platformSyncAgent.ts';
 import { ReportGenerationAgent } from './agents/reportGenerationAgent.ts';
 import { VulnerabilityIntelligenceAgent } from './agents/vulnerabilityIntelligenceAgent.ts';
 import { UnifiedLlmClient } from './ai/llmProvider.ts';
@@ -38,6 +39,7 @@ export interface ServerContainer {
   vulnAgent: VulnerabilityIntelligenceAgent;
   aiAnalyst: AiResearchAnalyst;
   helpAgent: HelpGuideAgent;
+  platformSyncAgent: PlatformSyncAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   automationService: AutomationService;
@@ -146,6 +148,13 @@ export function createServerContainer(
     orchestrator,
   });
 
+  const platformSyncAgent = new PlatformSyncAgent({
+    programRepo,
+    programService,
+    auditRepo,
+    orchestrator,
+  });
+
   const apiRouter = createApiRouter({
     config,
     programService,
@@ -161,6 +170,7 @@ export function createServerContainer(
     vulnAgent,
     aiAnalyst,
     helpAgent,
+    platformSyncAgent,
     reportAgent,
     orchestrator,
     automationService,
@@ -187,6 +197,7 @@ export function createServerContainer(
     vulnAgent,
     aiAnalyst,
     helpAgent,
+    platformSyncAgent,
     reportAgent,
     orchestrator,
     automationService,
