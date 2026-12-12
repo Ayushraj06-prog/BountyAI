@@ -17,6 +17,7 @@ import {
 import type { AutoTriageResult, ProgramSummary } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
 import type { NavSection } from './Layout.tsx';
+import { BeginnersPlaybookTab } from './BeginnersPlaybookTab.tsx';
 
 interface UploadGuidePanelProps {
   programs: ProgramSummary[];
@@ -180,6 +181,7 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
 }) => {
   const activeProgram = programs.find((p) => p.id === selectedProgramId) ?? programs[0] ?? null;
 
+  const [guideView, setGuideView] = useState<'playbook' | 'upload'>('playbook');
   const [selectedMethod, setSelectedMethod] = useState<GuideMethodId>('har');
   const [browser, setBrowser] = useState<BrowserChoice>('chrome_edge');
   const [toolChoice, setToolChoice] = useState<ToolChoice>('zap');
@@ -467,11 +469,12 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Capture &amp; Upload Guide
+            Beginner&apos;s Playbook &amp; Upload Guide
           </h1>
           <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-            Step-by-step instructions to export traffic, API specs, JavaScript bundles, or authorized
-            tool results—and upload them directly into BountyAI right from this page.
+            Follow the full Start-to-Payout bug-hunting playbook, or jump straight into step-by-step
+            instructions to capture and upload browser HAR files, API specs, JS bundles, and tool
+            exports.
           </p>
         </div>
 
@@ -492,7 +495,7 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
             type="button"
             onClick={() =>
               onOpenHelp(
-                'I am on the Capture & Upload Guide. Which file should I upload first for my website?',
+                'I am on the Beginner Playbook & Upload Guide. Walk me through starting my first real bug hunt.',
               )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#1D4ED8] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
@@ -503,6 +506,42 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
         </div>
       </div>
 
+      {/* Mode Switcher */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setGuideView('playbook')}
+          className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+            guideView === 'playbook'
+              ? 'bg-[#0F172A] text-white'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          Complete Beginner&apos;s Playbook (Start → Payout)
+        </button>
+        <button
+          type="button"
+          onClick={() => setGuideView('upload')}
+          className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+            guideView === 'upload'
+              ? 'bg-[#0F172A] text-white'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          Capture &amp; Direct File Upload (HAR / JS / OpenAPI / Tools)
+        </button>
+      </div>
+
+      {guideView === 'playbook' ? (
+        <BeginnersPlaybookTab
+          activeProgramId={activeProgram?.id ?? null}
+          activeProgramName={activeProgram?.name ?? null}
+          onNavigate={onNavigate}
+          onSwitchToUpload={() => setGuideView('upload')}
+          onOpenHelp={onOpenHelp}
+        />
+      ) : (
+        <>
       {/* Step 0: Live Authorization Readiness Check */}
       <section className="bg-white border border-slate-200 rounded-lg p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1003,6 +1042,8 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
             </div>
           </div>
         </section>
+      )}
+        </>
       )}
     </div>
   );
