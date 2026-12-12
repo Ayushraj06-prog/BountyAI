@@ -26,6 +26,7 @@ import { AuditApprovalsPanel } from './components/AuditApprovalsPanel.tsx';
 import { SettingsPanel } from './components/SettingsPanel.tsx';
 import { ArchitectureReviewPanel } from './components/ArchitectureReviewPanel.tsx';
 import { HelpAgentDrawer } from './components/HelpAgentDrawer.tsx';
+import { CommandSearchModal } from './components/CommandSearchModal.tsx';
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
@@ -34,6 +35,7 @@ export default function App() {
   const [showCreateProgram, setShowCreateProgram] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialPrompt, setHelpInitialPrompt] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
@@ -71,6 +73,17 @@ export default function App() {
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleNavigate = (section: NavSection, programId?: string) => {
     if (programId) {
@@ -116,6 +129,7 @@ export default function App() {
         }}
         onNewProgram={handleNewProgram}
         onOpenHelp={handleOpenHelp}
+        onOpenSearch={() => setSearchOpen(true)}
         pendingApprovalsCount={pendingApprovalsCount}
       >
       {loadError && (
@@ -284,11 +298,20 @@ export default function App() {
       )}
 
       {activeSection === 'settings' && (
-        <SettingsPanel onOpenArchitecture={() => setActiveSection('architecture')} />
+        <SettingsPanel
+          onOpenArchitecture={() => setActiveSection('architecture')}
+          onRefreshGlobal={refreshAll}
+        />
       )}
 
       {activeSection === 'architecture' && <ArchitectureReviewPanel />}
       </Layout>
+
+      <CommandSearchModal
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onNavigate={handleNavigate}
+      />
 
       <HelpAgentDrawer
         isOpen={helpOpen}

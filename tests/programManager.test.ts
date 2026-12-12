@@ -5,13 +5,13 @@ import { SCHEMA_TABLES } from '../src/server/db/schema.ts';
 import { createServerContainer } from '../src/server/app.ts';
 
 describe('Database & ProgramManager — Phase 1 persistence and policy lifecycle', () => {
-  it('provisions all 18 domain tables in SQLite', () => {
+  it('provisions all 21 domain tables in SQLite', () => {
     const database = new BountyDatabase(':memory:');
     const existing = database.getExistingTables();
     for (const tableName of SCHEMA_TABLES) {
       assert.ok(existing.includes(tableName), `Missing expected table: ${tableName}`);
     }
-    assert.equal(SCHEMA_TABLES.length, 18);
+    assert.equal(SCHEMA_TABLES.length, 21);
     database.close();
   });
 

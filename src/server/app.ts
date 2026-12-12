@@ -20,6 +20,7 @@ import { CentralOrchestrator } from './orchestrator/centralOrchestrator.ts';
 import { createApiRouter } from './routes/api.ts';
 import { AuthorizationEngine } from './security/authorizationEngine.ts';
 import { AutomationService } from './services/automationService.ts';
+import { ProWorkbenchService } from './services/proWorkbenchService.ts';
 import { ProgramService } from './services/programService.ts';
 
 export interface ServerContainer {
@@ -43,6 +44,7 @@ export interface ServerContainer {
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   automationService: AutomationService;
+  proWorkbench: ProWorkbenchService;
   llmClient: UnifiedLlmClient;
 }
 
@@ -53,7 +55,7 @@ export function createServerContainer(
   const config = configOverride ?? loadConfig();
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -155,6 +157,14 @@ export function createServerContainer(
     orchestrator,
   });
 
+  const proWorkbench = new ProWorkbenchService({
+    db: database.db,
+    programRepo,
+    assetRepo,
+    endpointRepo,
+    auditRepo,
+  });
+
   const apiRouter = createApiRouter({
     config,
     programService,
@@ -174,6 +184,7 @@ export function createServerContainer(
     reportAgent,
     orchestrator,
     automationService,
+    proWorkbench,
     llmClient,
     existingTables: () => database.getExistingTables(),
   });
@@ -201,6 +212,7 @@ export function createServerContainer(
     reportAgent,
     orchestrator,
     automationService,
+    proWorkbench,
     llmClient,
   };
 }

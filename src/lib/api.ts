@@ -53,6 +53,18 @@ import type {
   PlatformImportResult,
   PlatformSearchResponse,
   ValidationStatus,
+  ReportTemplateType,
+  SurfaceSnapshotSummary,
+  SurfaceDiffResult,
+  ChecklistStatus,
+  EndpointChecklistResponse,
+  BountySubmissionStatus,
+  BountySubmissionRecord,
+  BountySubmissionStats,
+  GraphqlAnalysisResult,
+  GlobalSearchResponse,
+  WorkspaceBackupPayload,
+  WorkspaceRestoreResult,
 } from '../shared/types.ts';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -381,6 +393,7 @@ export const api = {
   generateReport: async (body: {
     findingId: string;
     exportFormat: ReportExportFormat;
+    template?: ReportTemplateType;
     preconditions?: string;
     reproductionSteps?: string[];
     securityImpact?: string;
@@ -549,6 +562,144 @@ export const api = {
     const res = await requestJson<{ result: PlatformImportResult }>('/api/platforms/import', {
       method: 'POST',
       body: JSON.stringify(body),
+    });
+    return res.result;
+  },
+
+  // Pro Workbench 1: Surface Snapshots & Diffing
+  listSnapshots: async (programId: string): Promise<SurfaceSnapshotSummary[]> => {
+    const res = await requestJson<{ snapshots: SurfaceSnapshotSummary[] }>(
+      `/api/snapshots/${encodeURIComponent(programId)}`,
+    );
+    return res.snapshots;
+  },
+
+  captureSnapshot: async (programId: string, label?: string): Promise<SurfaceSnapshotSummary> => {
+    const res = await requestJson<{ snapshot: SurfaceSnapshotSummary }>(
+      `/api/snapshots/${encodeURIComponent(programId)}`,
+      { method: 'POST', body: JSON.stringify({ label }) },
+    );
+    return res.snapshot;
+  },
+
+  diffSurface: async (programId: string, baselineId?: string): Promise<SurfaceDiffResult> => {
+    const qs = baselineId ? `?baselineId=${encodeURIComponent(baselineId)}` : '';
+    const res = await requestJson<{ diff: SurfaceDiffResult }>(
+      `/api/snapshots/${encodeURIComponent(programId)}/diff${qs}`,
+    );
+    return res.diff;
+  },
+
+  // Pro Workbench 2: OWASP WSTG / API Top 10 Checklists
+  getEndpointChecklist: async (
+    programId: string,
+    endpointId: string,
+  ): Promise<EndpointChecklistResponse> => {
+    const res = await requestJson<{ checklist: EndpointChecklistResponse }>(
+      `/api/checklists/${encodeURIComponent(programId)}/${encodeURIComponent(endpointId)}`,
+    );
+    return res.checklist;
+  },
+
+  updateEndpointChecklist: async (
+    programId: string,
+    endpointId: string,
+    body: {
+      checkKey: string;
+      category: string;
+      title: string;
+      guidance: string;
+      status: ChecklistStatus;
+      notes?: string;
+    },
+  ): Promise<EndpointChecklistResponse> => {
+    const res = await requestJson<{ checklist: EndpointChecklistResponse }>(
+      `/api/checklists/${encodeURIComponent(programId)}/${encodeURIComponent(endpointId)}`,
+      { method: 'PUT', body: JSON.stringify(body) },
+    );
+    return res.checklist;
+  },
+
+  // Pro Workbench 3: Bounty & Submission Tracker
+  listSubmissions: async (
+    programId?: string,
+  ): Promise<{ submissions: BountySubmissionRecord[]; stats: BountySubmissionStats }> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    return requestJson<{ submissions: BountySubmissionRecord[]; stats: BountySubmissionStats }>(
+      `/api/submissions${qs}`,
+    );
+  },
+
+  createSubmission: async (body: {
+    programId: string;
+    findingId?: string | null;
+    reportId?: string | null;
+    platform: string;
+    externalRef?: string;
+    title: string;
+    vrtCategory?: string;
+    severity: FindingSeverity;
+    status?: BountySubmissionStatus;
+    bountyUsd?: number;
+    notes?: string;
+  }): Promise<BountySubmissionRecord> => {
+    const res = await requestJson<{ submission: BountySubmissionRecord }>('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.submission;
+  },
+
+  updateSubmission: async (
+    id: string,
+    patch: Partial<{
+      status: BountySubmissionStatus;
+      bountyUsd: number;
+      externalRef: string;
+      vrtCategory: string;
+      notes: string;
+    }>,
+  ): Promise<BountySubmissionRecord> => {
+    const res = await requestJson<{ submission: BountySubmissionRecord }>(
+      `/api/submissions/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    );
+    return res.submission;
+  },
+
+  deleteSubmission: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/submissions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Pro Workbench 4: GraphQL Schema Analyzer
+  analyzeGraphqlSchema: async (body: {
+    programId: string;
+    endpointUrl?: string;
+    rawSchema: string;
+    promoteLeadsToFindings?: boolean;
+  }): Promise<{ analysis: GraphqlAnalysisResult; promotedFindings: FindingRecord[] }> => {
+    return requestJson<{ analysis: GraphqlAnalysisResult; promotedFindings: FindingRecord[] }>(
+      '/api/research/analyze-graphql',
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+  },
+
+  // Pro Workbench 5: Global Search & Workspace Backup/Restore
+  globalSearch: (query: string, limit = 30) =>
+    requestJson<GlobalSearchResponse>(
+      `/api/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`,
+    ),
+
+  exportWorkspaceBackup: async (): Promise<WorkspaceBackupPayload> => {
+    const res = await requestJson<{ backup: WorkspaceBackupPayload }>('/api/workspace/backup');
+    return res.backup;
+  },
+
+  restoreWorkspaceBackup: async (backup: WorkspaceBackupPayload): Promise<WorkspaceRestoreResult> => {
+    const res = await requestJson<{ result: WorkspaceRestoreResult }>('/api/workspace/restore', {
+      method: 'POST',
+      body: JSON.stringify({ backup }),
     });
     return res.result;
   },

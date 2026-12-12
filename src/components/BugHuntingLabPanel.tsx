@@ -12,6 +12,11 @@ import type {
   SecurityCheckIssue,
 } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import {
+  GraphqlAnalyzerTab,
+  OwaspChecklistTab,
+  SurfaceDiffTab,
+} from './ProLabExtensions.tsx';
 
 interface BugHuntingLabPanelProps {
   programs: ProgramSummary[];
@@ -21,7 +26,14 @@ interface BugHuntingLabPanelProps {
   onOpenFindings: () => void;
 }
 
-type LabTab = 'priorities' | 'diff' | 'http_jwt' | 'js_miner';
+type LabTab =
+  | 'priorities'
+  | 'diff'
+  | 'http_jwt'
+  | 'js_miner'
+  | 'graphql'
+  | 'surface_diff'
+  | 'checklists';
 
 const SAMPLE_DIFF_BASELINE = `HTTP/1.1 200 OK
 Content-Type: application/json
@@ -313,6 +325,9 @@ export const BugHuntingLabPanel: React.FC<BugHuntingLabPanelProps> = ({
             ['diff', 'Access Control Diff (IDOR / BOLA)'],
             ['http_jwt', 'JWT, CORS & Header Inspector'],
             ['js_miner', 'JS & Shadow API Miner'],
+            ['graphql', 'GraphQL Analyzer'],
+            ['surface_diff', "What's New (Surface Diff)"],
+            ['checklists', 'OWASP Checklists'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1035,6 +1050,22 @@ export const BugHuntingLabPanel: React.FC<BugHuntingLabPanelProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'graphql' && activeProgram && (
+        <GraphqlAnalyzerTab
+          programId={activeProgram.id}
+          onRefreshGlobal={onRefreshGlobal}
+          onOpenFindings={onOpenFindings}
+        />
+      )}
+
+      {tab === 'surface_diff' && activeProgram && (
+        <SurfaceDiffTab programId={activeProgram.id} />
+      )}
+
+      {tab === 'checklists' && activeProgram && (
+        <OwaspChecklistTab programId={activeProgram.id} />
       )}
     </div>
   );

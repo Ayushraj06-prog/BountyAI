@@ -826,5 +826,187 @@ export interface PlatformImportResult {
   summary: string;
 }
 
+// ==========================================
+// PRO WORKBENCH: SURFACE DIFF, OWASP CHECKLISTS,
+// GRAPHQL ANALYZER, BOUNTY TRACKER, SEARCH & BACKUP
+// ==========================================
+export type ReportTemplateType = 'STANDARD' | 'HACKERONE' | 'BUGCROWD';
+
+export interface SurfaceSnapshotSummary {
+  id: string;
+  programId: string;
+  label: string;
+  scopeCount: number;
+  assetCount: number;
+  endpointCount: number;
+  createdAt: string;
+}
+
+export interface SurfaceDiffResult {
+  programId: string;
+  baselineSnapshot: SurfaceSnapshotSummary | null;
+  currentCounts: { scopeCount: number; assetCount: number; endpointCount: number };
+  addedScopeRules: string[];
+  removedScopeRules: string[];
+  addedAssets: string[];
+  removedAssets: string[];
+  addedEndpoints: string[];
+  removedEndpoints: string[];
+  totalAdded: number;
+  totalRemoved: number;
+  summary: string;
+}
+
+export type ChecklistStatus = 'TODO' | 'PASSED' | 'FLAGGED' | 'NA';
+
+export interface EndpointChecklistItem {
+  checkKey: string;
+  category: string;
+  owaspRef: string;
+  title: string;
+  guidance: string;
+  status: ChecklistStatus;
+  notes: string;
+  updatedAt: string | null;
+}
+
+export interface EndpointChecklistResponse {
+  endpointId: string;
+  endpointUrl: string;
+  httpMethod: string;
+  completedCount: number;
+  flaggedCount: number;
+  totalCount: number;
+  items: EndpointChecklistItem[];
+}
+
+export type BountySubmissionStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'TRIAGED'
+  | 'NEEDS_MORE_INFO'
+  | 'RESOLVED'
+  | 'DUPLICATE'
+  | 'INFORMATIVE'
+  | 'NA';
+
+export interface BountySubmissionRecord {
+  id: string;
+  programId: string;
+  programName?: string;
+  findingId: string | null;
+  reportId: string | null;
+  platform: string;
+  externalRef: string;
+  title: string;
+  vrtCategory: string;
+  severity: FindingSeverity;
+  status: BountySubmissionStatus;
+  bountyUsd: number;
+  notes: string;
+  submittedAt: string;
+  updatedAt: string;
+}
+
+export interface BountySubmissionStats {
+  totalSubmissions: number;
+  triagedOrResolved: number;
+  resolvedCount: number;
+  duplicateOrInformative: number;
+  acceptanceRatePct: number;
+  totalBountyUsd: number;
+}
+
+export interface GraphqlOperationSummary {
+  kind: 'QUERY' | 'MUTATION' | 'SUBSCRIPTION';
+  name: string;
+  args: Array<{ name: string; type: string; isObjectRef: boolean }>;
+  returnType: string;
+  riskFlags: string[];
+  riskSeverity: FindingSeverity;
+  safeCheckHint: string;
+}
+
+export interface GraphqlAnalysisResult {
+  formatDetected: 'INTROSPECTION_JSON' | 'SDL';
+  typeCount: number;
+  queryCount: number;
+  mutationCount: number;
+  subscriptionCount: number;
+  operations: GraphqlOperationSummary[];
+  sensitiveTypeFields: Array<{ typeName: string; fieldName: string; category: string }>;
+  circularNestingPaths: string[];
+  highRiskLeads: Array<{
+    title: string;
+    category: string;
+    severity: FindingSeverity;
+    cweId: string;
+    operationName: string;
+    reason: string;
+    safeVerification: string;
+  }>;
+  summary: string;
+}
+
+export interface GlobalSearchResultItem {
+  kind: 'PROGRAM' | 'SCOPE_RULE' | 'ASSET' | 'ENDPOINT' | 'FINDING' | 'NOTE' | 'SUBMISSION';
+  id: string;
+  programId: string;
+  programName: string;
+  title: string;
+  subtitle: string;
+  targetSection:
+    | 'programs'
+    | 'scope'
+    | 'assets'
+    | 'endpoints'
+    | 'vulnerabilities'
+    | 'evidence'
+    | 'reports';
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  totalMatches: number;
+  results: GlobalSearchResultItem[];
+}
+
+export interface WorkspaceBackupPayload {
+  version: 'bountyai-backup-v1';
+  exportedAt: string;
+  sha256: string;
+  counts: {
+    programs: number;
+    scopeRules: number;
+    assets: number;
+    endpoints: number;
+    findings: number;
+    notes: number;
+    submissions: number;
+  };
+  data: {
+    programs: Record<string, unknown>[];
+    scopeRules: Record<string, unknown>[];
+    programPolicies: Record<string, unknown>[];
+    assets: Record<string, unknown>[];
+    endpoints: Record<string, unknown>[];
+    findings: Record<string, unknown>[];
+    researchNotes: Record<string, unknown>[];
+    bountySubmissions: Record<string, unknown>[];
+  };
+}
+
+export interface WorkspaceRestoreResult {
+  programsRestored: number;
+  scopeRulesRestored: number;
+  assetsRestored: number;
+  endpointsRestored: number;
+  findingsRestored: number;
+  notesRestored: number;
+  submissionsRestored: number;
+  skippedExisting: number;
+  summary: string;
+}
+
 
 

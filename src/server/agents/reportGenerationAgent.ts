@@ -3,6 +3,7 @@ import type {
   FindingRecord,
   ReportExportFormat,
   ReportRecord,
+  ReportTemplateType,
 } from '../../shared/types.ts';
 import type { AuditRepository } from '../db/repositories/auditRepository.ts';
 import type { EvidenceReportRepository } from '../db/repositories/evidenceReportRepository.ts';
@@ -12,10 +13,43 @@ import type { ProgramRepository } from '../db/repositories/programRepository.ts'
 export interface GenerateReportOptions {
   findingId: string;
   exportFormat: ReportExportFormat;
+  template?: ReportTemplateType;
   preconditions?: string;
   reproductionSteps?: string[];
   securityImpact?: string;
   actorId?: string;
+}
+
+export function mapToBugcrowdVrt(category: string, cweId: string): string {
+  const text = `${category} ${cweId}`.toLowerCase();
+  if (text.includes('idor') || text.includes('bola') || text.includes('cwe-639')) {
+    return 'Broken Access Control > Insecure Direct Object References (IDOR)';
+  }
+  if (text.includes('bfla') || text.includes('privilege') || text.includes('cwe-285')) {
+    return 'Broken Access Control > Privilege Escalation';
+  }
+  if (text.includes('xss') || text.includes('cwe-79')) {
+    return 'Cross-Site Scripting (XSS) > Stored / Reflected / DOM';
+  }
+  if (text.includes('sql') || text.includes('cwe-89')) {
+    return 'Server-Side Injection > SQL Injection';
+  }
+  if (text.includes('ssrf') || text.includes('cwe-918')) {
+    return 'Server-Side Injection > Server-Side Request Forgery (SSRF)';
+  }
+  if (text.includes('cors') || text.includes('cwe-942')) {
+    return 'Server Security Misconfiguration > Misconfigured CORS';
+  }
+  if (text.includes('jwt') || text.includes('auth') || text.includes('session')) {
+    return 'Broken Authentication and Session Management';
+  }
+  if (text.includes('redirect') || text.includes('cwe-601')) {
+    return 'Unvalidated Redirects and Forwards > Open Redirect';
+  }
+  if (text.includes('header') || text.includes('csp') || text.includes('cookie')) {
+    return 'Server Security Misconfiguration > Missing Security Headers / Cookie Flags';
+  }
+  return 'Sensitive Data Exposure / Application Logic Weakness';
 }
 
 function escapeHtml(text: string): string {
@@ -92,7 +126,10 @@ function buildReportData(
   };
 }
 
-function renderMarkdown(data: ReturnType<typeof buildReportData>): string {
+function renderMarkdown(
+  data: ReturnType<typeof buildReportData>,
+  template: ReportTemplateType = 'STANDARD',
+): string {
   const stepsMd = data.reproductionSteps.map((s, idx) => `${idx + 1}. ${s}`).join('\n');
   const evidenceMd =
     data.evidence.length > 0
@@ -103,6 +140,79 @@ function renderMarkdown(data: ReturnType<typeof buildReportData>): string {
           )
           .join('\n\n')
       : '_No redacted evidence artifacts attached yet._';
+
+  if (template === 'HACKERONE') {
+    return `# ${data.title}
+
+## Summary
+${data.description}
+
+| HackerOne Field | Value |
+| --- | --- |
+| **Program** | ${data.programName} |
+| **Asset** | \`${data.affectedAsset}\` |
+| **Weakness (CWE)** | \`${data.cweClassification}\` (${data.vulnerabilityCategory}) |
+| **Severity / CVSS v3.1** | ${data.severityAssessment.severity} · \`${data.severityAssessment.cvssVector}\` |
+| **Validation Status** | ${data.validationStatus} (${data.epistemicStatus}) |
+
+## Technical Details
+${data.technicalExplanation || 'Pending technical elaboration.'}
+
+## Steps To Reproduce
+**Preconditions:** ${data.preconditions}
+
+${stepsMd}
+
+## Supporting Material / References (Redacted)
+${evidenceMd}
+
+## Impact
+${data.securityImpact}
+
+## Recommended Fix
+${data.suggestedRemediation}
+
+---
+_Prepared in HackerOne Submission Format by BountyAI (${data.generatedAt})._
+`;
+  }
+
+  if (template === 'BUGCROWD') {
+    const vrt = mapToBugcrowdVrt(data.vulnerabilityCategory, data.cweClassification);
+    return `# ${data.title}
+
+## Bugcrowd Submission Metadata
+- **Target / Program:** ${data.programName}
+- **VRT Category:** ${vrt}
+- **Target URL / Asset:** \`${data.affectedEndpoint}\`
+- **CWE:** \`${data.cweClassification}\`
+- **Suggested Priority / Severity:** ${data.severityAssessment.severity} (\`${data.severityAssessment.cvssVector}\`)
+- **Validation Status:** ${data.validationStatus}
+
+## Description
+${data.description}
+
+${data.technicalExplanation || ''}
+
+## Preconditions
+${data.preconditions}
+
+## Proof of Concept / Reproduction Steps
+${stepsMd}
+
+## Redacted HTTP Evidence
+${evidenceMd}
+
+## Business & Security Impact
+${data.securityImpact}
+
+## Remediation Guidance
+${data.suggestedRemediation}
+
+---
+_Prepared in Bugcrowd Submission Format (VRT Mapped) by BountyAI (${data.generatedAt})._
+`;
+  }
 
   return `# ${data.title}
 
@@ -243,7 +353,12 @@ export class ReportGenerationAgent {
       findingId: finding.id,
     });
 
-    const structured = buildReportData(finding, programName, linkedEvidence, options);
+    const template: ReportTemplateType = options.template ?? 'STANDARD';
+    const structured = {
+      ...buildReportData(finding, programName, linkedEvidence, options),
+      submissionTemplate: template,
+      bugcrowdVrt: mapToBugcrowdVrt(finding.vulnerabilityCategory, finding.cweId),
+    };
 
     let content: string;
     if (options.exportFormat === 'JSON') {
@@ -251,13 +366,14 @@ export class ReportGenerationAgent {
     } else if (options.exportFormat === 'HTML') {
       content = renderHtml(structured);
     } else {
-      content = renderMarkdown(structured);
+      content = renderMarkdown(structured, template);
     }
 
+    const templateSuffix = template !== 'STANDARD' ? ` · ${template}` : '';
     const saved = this.evidenceRepo.saveReport({
       programId: finding.programId,
       findingId: finding.id,
-      title: `${finding.title} (${options.exportFormat})`,
+      title: `${finding.title} (${options.exportFormat}${templateSuffix})`,
       exportFormat: options.exportFormat,
       content,
       validationStatus: finding.validationStatus,

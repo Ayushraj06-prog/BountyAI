@@ -24,7 +24,9 @@ import {
   analyzeJavaScriptBundle,
   computeAttackSurfacePriorities,
 } from '../analyzers/deepResearchAnalyzers.ts';
+import { analyzeGraphqlSchema } from '../analyzers/graphqlAnalyzer.ts';
 import type { AutomationService } from '../services/automationService.ts';
+import type { ProWorkbenchService } from '../services/proWorkbenchService.ts';
 import type { ProgramService } from '../services/programService.ts';
 
 const createProgramSchema = z.object({
@@ -221,6 +223,7 @@ const createEvidenceSchema = z.object({
 const generateReportSchema = z.object({
   findingId: z.string().trim().min(1),
   exportFormat: z.enum(['MARKDOWN', 'HTML', 'JSON']),
+  template: z.enum(['STANDARD', 'HACKERONE', 'BUGCROWD']).optional(),
   preconditions: z.string().trim().max(2000).optional(),
   reproductionSteps: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
   securityImpact: z.string().trim().max(2000).optional(),
@@ -303,6 +306,65 @@ const platformImportSchema = z
     }
   });
 
+const captureSnapshotSchema = z.object({
+  label: z.string().trim().max(120).optional(),
+});
+
+const updateChecklistSchema = z.object({
+  checkKey: z.string().trim().min(2).max(80),
+  category: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(2).max(240),
+  guidance: z.string().trim().max(1000).default(''),
+  status: z.enum(['TODO', 'PASSED', 'FLAGGED', 'NA']),
+  notes: z.string().max(2000).optional(),
+});
+
+const createSubmissionSchema = z.object({
+  programId: z.string().trim().min(1),
+  findingId: z.string().trim().nullable().optional(),
+  reportId: z.string().trim().nullable().optional(),
+  platform: z.string().trim().min(2).max(60).default('HackerOne'),
+  externalRef: z.string().trim().max(160).optional(),
+  title: z.string().trim().min(3).max(220),
+  vrtCategory: z.string().trim().max(160).optional(),
+  severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
+  status: z.enum(['DRAFT', 'SUBMITTED', 'TRIAGED', 'RESOLVED', 'DUPLICATE', 'INFORMATIVE', 'NA']).optional(),
+  bountyUsd: z.coerce.number().min(0).max(5_000_000).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const updateSubmissionSchema = z.object({
+  status: z.enum(['DRAFT', 'SUBMITTED', 'TRIAGED', 'RESOLVED', 'DUPLICATE', 'INFORMATIVE', 'NA']).optional(),
+  bountyUsd: z.coerce.number().min(0).max(5_000_000).optional(),
+  externalRef: z.string().trim().max(160).optional(),
+  vrtCategory: z.string().trim().max(160).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const graphqlAnalyzeSchema = z.object({
+  programId: z.string().trim().min(1),
+  endpointUrl: z.string().trim().max(2048).optional(),
+  rawSchema: z.string().min(5).max(1_000_000),
+  promoteLeadsToFindings: z.boolean().optional(),
+});
+
+const restoreBackupSchema = z.object({
+  version: z.literal('bountyai-backup-v1'),
+  exportedAt: z.string().optional(),
+  sha256: z.string().trim().min(16).max(128),
+  counts: z.record(z.string(), z.number()).optional(),
+  data: z.object({
+    programs: z.array(z.record(z.string(), z.unknown())).default([]),
+    scopeRules: z.array(z.record(z.string(), z.unknown())).default([]),
+    programPolicies: z.array(z.record(z.string(), z.unknown())).default([]),
+    assets: z.array(z.record(z.string(), z.unknown())).default([]),
+    endpoints: z.array(z.record(z.string(), z.unknown())).default([]),
+    findings: z.array(z.record(z.string(), z.unknown())).default([]),
+    researchNotes: z.array(z.record(z.string(), z.unknown())).default([]),
+    bountySubmissions: z.array(z.record(z.string(), z.unknown())).default([]),
+  }),
+});
+
 export function createApiRouter(deps: {
   config: AppConfig;
   programService: ProgramService;
@@ -322,6 +384,7 @@ export function createApiRouter(deps: {
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   automationService: AutomationService;
+  proWorkbench: ProWorkbenchService;
   llmClient: UnifiedLlmClient;
   existingTables: () => string[];
 }): Router {
@@ -345,6 +408,7 @@ export function createApiRouter(deps: {
     reportAgent,
     orchestrator,
     automationService,
+    proWorkbench,
     llmClient,
     existingTables,
   } = deps;
@@ -1115,6 +1179,219 @@ export function createApiRouter(deps: {
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Platform scope import failed',
+      });
+    }
+  });
+
+  // Pro Workbench 1: "What's New" Surface Snapshots & Diffing
+  router.get('/snapshots/:programId', (req, res) => {
+    if (!programService.getProgram(req.params.programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+    res.json({ snapshots: proWorkbench.listSnapshots(req.params.programId) });
+  });
+
+  router.post('/snapshots/:programId', (req, res) => {
+    const parsed = captureSnapshotSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const snapshot = proWorkbench.captureSnapshot(req.params.programId, parsed.data.label);
+      res.status(201).json({ snapshot });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Unable to capture snapshot' });
+    }
+  });
+
+  router.get('/snapshots/:programId/diff', (req, res) => {
+    const baselineId =
+      typeof req.query.baselineId === 'string' && req.query.baselineId.trim()
+        ? req.query.baselineId.trim()
+        : undefined;
+    try {
+      const diff = proWorkbench.diffAgainstSnapshot(req.params.programId, baselineId);
+      res.json({ diff });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Unable to compute surface diff' });
+    }
+  });
+
+  // Pro Workbench 2: Interactive OWASP WSTG / API Top 10 Checklists
+  router.get('/checklists/:programId/:endpointId', (req, res) => {
+    try {
+      const checklist = proWorkbench.getEndpointChecklist(req.params.programId, req.params.endpointId);
+      res.json({ checklist });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Endpoint checklist not found' });
+    }
+  });
+
+  router.put('/checklists/:programId/:endpointId', (req, res) => {
+    const parsed = updateChecklistSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const checklist = proWorkbench.updateChecklistItem({
+        programId: req.params.programId,
+        endpointId: req.params.endpointId,
+        ...parsed.data,
+      });
+      res.json({ checklist });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Unable to update checklist item' });
+    }
+  });
+
+  // Pro Workbench 3: Bounty & Submission Tracker
+  router.get('/submissions', (req, res) => {
+    const programId =
+      typeof req.query.programId === 'string' && req.query.programId.trim()
+        ? req.query.programId.trim()
+        : undefined;
+    res.json(proWorkbench.listSubmissions(programId));
+  });
+
+  router.post('/submissions', (req, res) => {
+    const parsed = createSubmissionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const submission = proWorkbench.createSubmission(parsed.data);
+      res.status(201).json({ submission });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Unable to create submission' });
+    }
+  });
+
+  router.patch('/submissions/:id', (req, res) => {
+    const parsed = updateSubmissionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    const updated = proWorkbench.updateSubmission(req.params.id, parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'Submission not found' });
+      return;
+    }
+    res.json({ submission: updated });
+  });
+
+  router.delete('/submissions/:id', (req, res) => {
+    const deleted = proWorkbench.deleteSubmission(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Submission not found' });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  // Pro Workbench 4: GraphQL Schema & Introspection Analyzer
+  router.post('/research/analyze-graphql', (req, res) => {
+    const parsed = graphqlAnalyzeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    if (!programService.getProgram(parsed.data.programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+
+    try {
+      const analysis = analyzeGraphqlSchema(parsed.data.rawSchema);
+      const promotedFindings = [];
+
+      if (parsed.data.promoteLeadsToFindings && analysis.highRiskLeads.length > 0) {
+        const endpointRef = parsed.data.endpointUrl?.trim() || 'https://graphql-schema.local/graphql';
+        for (const lead of analysis.highRiskLeads.slice(0, 8)) {
+          const created = findingRepo.create({
+            programId: parsed.data.programId,
+            title: lead.title,
+            affectedEndpoint: `${endpointRef}#${lead.operationName}`,
+            vulnerabilityCategory: lead.category,
+            severity: lead.severity,
+            confidenceScore: 0.55,
+            cweId: lead.cweId,
+            technicalExplanation: `${lead.reason}\n\nRecommended Safe Verification:\n${lead.safeVerification}`,
+            remediation:
+              'Enforce per-resolver authorization (object ownership and role checks), disable introspection in production if not required, and enforce query depth/complexity limits.',
+          });
+          promotedFindings.push(created.finding);
+        }
+      }
+
+      auditRepo.log({
+        programId: parsed.data.programId,
+        action: 'GRAPHQL_SCHEMA_ANALYZED',
+        resourceType: 'RESEARCH_ANALYZER',
+        resourceId: parsed.data.programId,
+        outcome: 'SUCCESS',
+        details: {
+          format: analysis.formatDetected,
+          operations: analysis.operations.length,
+          highRiskLeads: analysis.highRiskLeads.length,
+          promotedCount: promotedFindings.length,
+        },
+      });
+
+      res.json({ analysis, promotedFindings });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to parse GraphQL schema',
+      });
+    }
+  });
+
+  // Pro Workbench 5: Global Command Search (Ctrl/Cmd + K) & Workspace Backup/Restore
+  router.get('/search', (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const limit = typeof req.query.limit === 'string' ? Math.min(50, Math.max(1, Number(req.query.limit) || 30)) : 30;
+    res.json(proWorkbench.globalSearch(q, limit));
+  });
+
+  router.get('/workspace/backup', (_req, res) => {
+    const backup = proWorkbench.exportWorkspaceBackup();
+    res.json({ backup });
+  });
+
+  router.post('/workspace/restore', (req, res) => {
+    const candidate = req.body?.backup ?? req.body;
+    const parsed = restoreBackupSchema.safeParse(candidate);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Invalid backup file format. Expected a valid BountyAI backup JSON.',
+        details: parsed.error.flatten(),
+      });
+      return;
+    }
+    try {
+      const result = proWorkbench.restoreWorkspaceBackup({
+        version: parsed.data.version,
+        exportedAt: parsed.data.exportedAt ?? new Date().toISOString(),
+        sha256: parsed.data.sha256,
+        counts: {
+          programs: parsed.data.data.programs.length,
+          scopeRules: parsed.data.data.scopeRules.length,
+          assets: parsed.data.data.assets.length,
+          endpoints: parsed.data.data.endpoints.length,
+          findings: parsed.data.data.findings.length,
+          notes: parsed.data.data.researchNotes.length,
+          submissions: parsed.data.data.bountySubmissions.length,
+        },
+        data: parsed.data.data,
+      });
+      res.json({ result });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Workspace restore failed',
       });
     }
   });

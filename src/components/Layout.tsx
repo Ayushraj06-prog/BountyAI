@@ -15,6 +15,7 @@ import {
   Lock,
   Plus,
   Route,
+  Search,
   Settings,
   ShieldCheck,
   Upload,
@@ -47,6 +48,7 @@ interface LayoutProps {
   onSelectSection: (section: NavSection) => void;
   onNewProgram: () => void;
   onOpenHelp: (prompt?: string) => void;
+  onOpenSearch: () => void;
   pendingApprovalsCount: number;
   children: React.ReactNode;
 }
@@ -93,6 +95,7 @@ export const Layout: React.FC<LayoutProps> = ({
   onSelectSection,
   onNewProgram,
   onOpenHelp,
+  onOpenSearch,
   pendingApprovalsCount,
   children,
 }) => {
@@ -198,6 +201,17 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              className="inline-flex items-center gap-2 px-3 py-2 text-sm text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              title="Search across all programs, scope, assets, endpoints, and findings (Ctrl+K / Cmd+K)"
+            >
+              <Search className="w-4 h-4 text-slate-400" />
+              <span>Search</span>
+              <span className="text-[11px] font-mono text-slate-400 ml-1">⌘K</span>
+            </button>
+
             <button
               type="button"
               onClick={() => onOpenHelp()}

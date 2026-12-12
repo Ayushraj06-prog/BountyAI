@@ -21,6 +21,9 @@ export const SCHEMA_TABLES = [
   'reports',
   'audit_logs',
   'research_notes',
+  'surface_snapshots',
+  'endpoint_checklist_items',
+  'bounty_submissions',
 ] as const;
 
 export const INITIAL_SCHEMA_SQL = `
@@ -287,6 +290,51 @@ CREATE TABLE IF NOT EXISTS research_notes (
   updated_at TEXT NOT NULL
 );
 
+-- 19. SurfaceSnapshots ("What's New" scope, asset & endpoint diff snapshots)
+CREATE TABLE IF NOT EXISTS surface_snapshots (
+  id TEXT PRIMARY KEY,
+  program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  scope_json TEXT NOT NULL DEFAULT '[]',
+  assets_json TEXT NOT NULL DEFAULT '[]',
+  endpoints_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+
+-- 20. EndpointChecklistItems (Persisted OWASP WSTG & API Top 10 testing progress)
+CREATE TABLE IF NOT EXISTS endpoint_checklist_items (
+  id TEXT PRIMARY KEY,
+  program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+  check_key TEXT NOT NULL,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  guidance TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'TODO' CHECK (status IN ('TODO', 'PASSED', 'FLAGGED', 'NA')),
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  UNIQUE(endpoint_id, check_key)
+);
+
+-- 21. BountySubmissions (HackerOne / Bugcrowd / Direct submission & payout tracker)
+CREATE TABLE IF NOT EXISTS bounty_submissions (
+  id TEXT PRIMARY KEY,
+  program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  finding_id TEXT REFERENCES findings(id) ON DELETE SET NULL,
+  report_id TEXT REFERENCES reports(id) ON DELETE SET NULL,
+  platform TEXT NOT NULL DEFAULT 'HackerOne',
+  external_ref TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  vrt_category TEXT NOT NULL DEFAULT '',
+  severity TEXT NOT NULL CHECK (severity IN ('INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+  status TEXT NOT NULL DEFAULT 'SUBMITTED'
+    CHECK (status IN ('DRAFT', 'SUBMITTED', 'TRIAGED', 'NEEDS_MORE_INFO', 'RESOLVED', 'DUPLICATE', 'INFORMATIVE', 'NA')),
+  bounty_usd REAL NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  submitted_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Performance & query indexes
 CREATE INDEX IF NOT EXISTS idx_scope_rules_program ON scope_rules(program_id, action, is_active);
 CREATE INDEX IF NOT EXISTS idx_program_policies_program ON program_policies(program_id, version);
@@ -296,4 +344,7 @@ CREATE INDEX IF NOT EXISTS idx_approval_requests_status ON approval_requests(sta
 CREATE INDEX IF NOT EXISTS idx_assets_program ON assets(program_id);
 CREATE INDEX IF NOT EXISTS idx_endpoints_program ON endpoints(program_id);
 CREATE INDEX IF NOT EXISTS idx_findings_program ON findings(program_id, severity);
+CREATE INDEX IF NOT EXISTS idx_snapshots_program ON surface_snapshots(program_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_checklist_endpoint ON endpoint_checklist_items(endpoint_id);
+CREATE INDEX IF NOT EXISTS idx_submissions_program ON bounty_submissions(program_id, submitted_at DESC);
 `;
