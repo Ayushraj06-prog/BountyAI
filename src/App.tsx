@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   ApprovalRequest,
   AuditLogEntry,
+  FindingRecord,
   OverviewMetrics,
   ProgramSummary,
 } from './shared/types.ts';
@@ -11,16 +12,26 @@ import { OverviewPanel } from './components/OverviewPanel.tsx';
 import { ProgramManagerPanel } from './components/ProgramManagerPanel.tsx';
 import { ScopeStudioPanel } from './components/ScopeStudioPanel.tsx';
 import { AuthInspectorPanel } from './components/AuthInspectorPanel.tsx';
+import { AssetIntelligencePanel } from './components/AssetIntelligencePanel.tsx';
+import { EndpointIntelligencePanel } from './components/EndpointIntelligencePanel.tsx';
+import { VulnerabilityPanel } from './components/VulnerabilityPanel.tsx';
+import { AiResearchPanel } from './components/AiResearchPanel.tsx';
+import { AgentControlPanel } from './components/AgentControlPanel.tsx';
+import { EvidenceNotesPanel } from './components/EvidenceNotesPanel.tsx';
+import { ReportsPanel } from './components/ReportsPanel.tsx';
 import { AuditApprovalsPanel } from './components/AuditApprovalsPanel.tsx';
+import { SettingsPanel } from './components/SettingsPanel.tsx';
 import { ArchitectureReviewPanel } from './components/ArchitectureReviewPanel.tsx';
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
+  const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
   const [showCreateProgram, setShowCreateProgram] = useState(false);
 
   const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
+  const [findings, setFindings] = useState<FindingRecord[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,14 +40,16 @@ export default function App() {
   const refreshAll = useCallback(async () => {
     try {
       setLoadError(null);
-      const [overviewData, programList, approvalList, logList] = await Promise.all([
+      const [overviewData, programList, findingList, approvalList, logList] = await Promise.all([
         api.getOverview(),
         api.listPrograms(),
+        api.listFindings(),
         api.listApprovals(),
         api.listAuditLogs({ limit: 100 }),
       ]);
       setMetrics(overviewData);
       setPrograms(programList);
+      setFindings(findingList);
       setApprovals(approvalList);
       setAuditLogs(logList);
       setSelectedProgramId((prev) =>
@@ -63,6 +76,18 @@ export default function App() {
   const handleNewProgram = () => {
     setActiveSection('programs');
     setShowCreateProgram(true);
+  };
+
+  const handleOpenAiForFinding = (finding: FindingRecord) => {
+    setSelectedProgramId(finding.programId);
+    setFocusedFindingId(finding.id);
+    setActiveSection('ai');
+  };
+
+  const handleOpenReportForFinding = (finding: FindingRecord) => {
+    setSelectedProgramId(finding.programId);
+    setFocusedFindingId(finding.id);
+    setActiveSection('reports');
   };
 
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'PENDING').length;
@@ -130,6 +155,76 @@ export default function App() {
         />
       )}
 
+      {activeSection === 'assets' && (
+        <AssetIntelligencePanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'endpoints' && (
+        <EndpointIntelligencePanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'vulnerabilities' && (
+        <VulnerabilityPanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+          onOpenAiForFinding={handleOpenAiForFinding}
+          onOpenReportForFinding={handleOpenReportForFinding}
+        />
+      )}
+
+      {activeSection === 'ai' && (
+        <AiResearchPanel
+          programs={programs}
+          findings={findings}
+          selectedProgramId={selectedProgramId}
+          initialFindingId={focusedFindingId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'agents' && (
+        <AgentControlPanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'evidence' && (
+        <EvidenceNotesPanel
+          programs={programs}
+          findings={findings}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'reports' && (
+        <ReportsPanel
+          programs={programs}
+          findings={findings}
+          selectedProgramId={selectedProgramId}
+          initialFindingId={focusedFindingId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+        />
+      )}
+
       {activeSection === 'audit' && (
         <AuditApprovalsPanel
           programs={programs}
@@ -137,6 +232,10 @@ export default function App() {
           auditLogs={auditLogs}
           onRefresh={refreshAll}
         />
+      )}
+
+      {activeSection === 'settings' && (
+        <SettingsPanel onOpenArchitecture={() => setActiveSection('architecture')} />
       )}
 
       {activeSection === 'architecture' && <ArchitectureReviewPanel />}

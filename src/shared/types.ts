@@ -22,6 +22,15 @@ export type EpistemicStatus =
   | 'UNVERIFIED_FINDING'
   | 'HUMAN_VALIDATED_FINDING';
 
+export type FindingSeverity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export type ValidationStatus =
+  | 'UNVERIFIED'
+  | 'IN_REVIEW'
+  | 'CONFIRMED'
+  | 'FALSE_POSITIVE'
+  | 'DUPLICATE';
+
 export interface PolicyAmbiguityFlag {
   id: string;
   excerpt: string;
@@ -77,6 +86,9 @@ export interface ProgramSummary extends Program {
   excludeRuleCount: number;
   unresolvedAmbiguityCount: number;
   pendingApprovalCount: number;
+  assetCount?: number;
+  endpointCount?: number;
+  findingCount?: number;
 }
 
 export interface ParsedScopeCandidate {
@@ -164,6 +176,338 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+// ==========================================
+// PHASE 2: ASSET INTELLIGENCE
+// ==========================================
+export type AssetImportFormat = 'subfinder' | 'amass' | 'httpx' | 'dns' | 'ct_logs';
+
+export interface TechnologyRecord {
+  id: string;
+  assetId: string;
+  name: string;
+  category: string;
+  version: string;
+  confidence: number;
+  detectedBy: string;
+  createdAt: string;
+}
+
+export interface DomainRecord {
+  id: string;
+  programId: string;
+  assetId: string | null;
+  fqdn: string;
+  apexDomain: string;
+  dnsRecords: Record<string, string[]>;
+  ctLogSource: string;
+  createdAt: string;
+}
+
+export interface HostRecord {
+  id: string;
+  programId: string;
+  assetId: string | null;
+  ipAddress: string;
+  hostname: string;
+  ports: number[];
+  httpMetadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AssetRecord {
+  id: string;
+  programId: string;
+  assetType: string;
+  identifier: string;
+  normalizedIdentifier: string;
+  sourceTool: string;
+  status: string;
+  metadata: Record<string, unknown>;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  technologies: TechnologyRecord[];
+  hosts: HostRecord[];
+}
+
+export interface AssetImportResult {
+  sessionId: string;
+  format: AssetImportFormat;
+  importedCount: number;
+  duplicateCount: number;
+  rejectedOutOfScopeCount: number;
+  rejectedTargets: Array<{ target: string; reason: string }>;
+  technologiesDetected: number;
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  kind: 'PROGRAM' | 'APEX_DOMAIN' | 'SUBDOMAIN' | 'HOST_IP' | 'TECHNOLOGY' | 'ENDPOINT' | 'FINDING';
+  metadata?: Record<string, unknown>;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  relation: string;
+}
+
+export interface AttackSurfaceGraph {
+  programId: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+// ==========================================
+// PHASE 3: ENDPOINT & API INTELLIGENCE
+// ==========================================
+export type EndpointImportFormat = 'katana' | 'burp' | 'zap' | 'openapi' | 'har' | 'javascript';
+
+export interface EndpointRecord {
+  id: string;
+  programId: string;
+  assetId: string | null;
+  url: string;
+  httpMethod: string;
+  pathPattern: string;
+  queryParams: string[];
+  formFields: string[];
+  isAuthRoute: boolean;
+  sourceTool: string;
+  createdAt: string;
+}
+
+export interface ApiEndpointRecord {
+  id: string;
+  programId: string;
+  endpointId: string | null;
+  specVersion: string;
+  operationId: string;
+  pathPattern?: string;
+  httpMethod?: string;
+  url?: string;
+  requestSchema: Record<string, unknown>;
+  responseSchema: Record<string, unknown>;
+  sensitiveFields: string[];
+  objectRefRisk: boolean;
+  createdAt: string;
+}
+
+export interface EndpointImportResult {
+  sessionId: string;
+  format: EndpointImportFormat;
+  importedEndpoints: number;
+  apiEndpointsCreated: number;
+  authRoutesIdentified: number;
+  objectRefLeads: number;
+  rejectedOutOfScope: number;
+  rejectedTargets: Array<{ target: string; reason: string }>;
+}
+
+// ==========================================
+// PHASE 4: VULNERABILITY INTELLIGENCE
+// ==========================================
+export type ScannerImportFormat = 'nuclei' | 'zap' | 'burp' | 'manual';
+
+export interface FindingRecord {
+  id: string;
+  programId: string;
+  programName?: string;
+  endpointId: string | null;
+  title: string;
+  affectedEndpoint: string;
+  vulnerabilityCategory: string;
+  severity: FindingSeverity;
+  confidenceScore: number;
+  epistemicStatus: EpistemicStatus;
+  validationStatus: ValidationStatus;
+  duplicateFingerprint: string;
+  cweId: string;
+  cvssVector: string;
+  technicalExplanation: string;
+  remediation: string;
+  evidenceRefs: string[];
+  falsePositiveIndicators?: string[];
+  missingEvidence?: string[];
+  safeVerificationSteps?: string[];
+  discoveredAt: string;
+  updatedAt: string;
+}
+
+export interface ScannerImportResult {
+  format: ScannerImportFormat;
+  importedFindings: number;
+  duplicatesDetected: number;
+  rejectedOutOfScope: number;
+  flaggedFalsePositives: number;
+}
+
+export interface CvssInput {
+  AV: 'N' | 'A' | 'L' | 'P';
+  AC: 'L' | 'H';
+  PR: 'N' | 'L' | 'H';
+  UI: 'N' | 'R';
+  S: 'U' | 'C';
+  C: 'N' | 'L' | 'H';
+  I: 'N' | 'L' | 'H';
+  A: 'N' | 'L' | 'H';
+}
+
+export interface CvssResult {
+  vector: string;
+  baseScore: number;
+  severity: FindingSeverity;
+}
+
+// ==========================================
+// PHASE 5: AI INTELLIGENCE
+// ==========================================
+export type AiProviderType = 'gemini' | 'ollama';
+
+export interface AiAnalysisRequest {
+  programId: string;
+  provider: AiProviderType;
+  model?: string;
+  prompt: string;
+  httpExchange?: string;
+  findingId?: string;
+}
+
+export interface AiAnalysisStructuredOutput {
+  providerUsed: AiProviderType;
+  modelUsed: string;
+  redactionApplied: boolean;
+  epistemicClassification: EpistemicStatus;
+  confidenceScore: number;
+  summary: string;
+  observedEvidence: string[];
+  aiInterpretation: string[];
+  hypotheses: Array<{
+    title: string;
+    category: string;
+    cweId: string;
+    likelihood: 'LOW' | 'MEDIUM' | 'HIGH';
+    reasoning: string;
+  }>;
+  falsePositiveIndicators: string[];
+  missingEvidence: string[];
+  safeManualVerificationSteps: string[];
+  potentialImpact: string;
+  remediationGuidance: string[];
+  safetyDisclaimer: string;
+}
+
+export interface PlatformSettings {
+  cloudProvider: string;
+  cloudModel: string;
+  cloudConfigured: boolean;
+  ollamaBaseUrl: string;
+  ollamaDefaultModel: string;
+  defaultRateLimitPerMin: number;
+  defaultRequestBudget: number;
+  dbPath: string;
+  redactionEnforced: boolean;
+  promptInjectionGuard: boolean;
+}
+
+// ==========================================
+// PHASE 6: MULTI-AGENT ORCHESTRATION
+// ==========================================
+export type AgentName =
+  | 'ProgramIntelligenceAgent'
+  | 'AssetIntelligenceAgent'
+  | 'EndpointIntelligenceAgent'
+  | 'VulnerabilityIntelligenceAgent'
+  | 'ApiSecurityIntelligenceAgent'
+  | 'AiResearchAnalyst'
+  | 'EvidenceIntelligenceAgent'
+  | 'ReportGenerationAgent';
+
+export type AgentTaskStatus =
+  | 'QUEUED'
+  | 'AUTH_CHECK'
+  | 'AWAITING_APPROVAL'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface AgentTaskRecord {
+  id: string;
+  programId: string;
+  programName?: string;
+  sessionId: string | null;
+  agentName: AgentName;
+  taskType: string;
+  status: AgentTaskStatus;
+  dependsOnTaskId: string | null;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown>;
+  retryCount: number;
+  maxRetries: number;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentDescriptor {
+  name: AgentName;
+  role: string;
+  supportedTasks: string[];
+  requiresHumanApprovalForExternal: boolean;
+  activeTasks: number;
+  completedTasks: number;
+}
+
+// ==========================================
+// PHASE 7: EVIDENCE, NOTES & REPORTING
+// ==========================================
+export type EvidenceType = 'HTTP_EXCHANGE' | 'SCREENSHOT' | 'SCANNER_OUTPUT' | 'LOG_SNIPPET';
+
+export interface EvidenceRecord {
+  id: string;
+  programId: string;
+  programName?: string;
+  findingId: string | null;
+  evidenceType: EvidenceType;
+  title: string;
+  redactedRequest: string;
+  redactedResponse: string;
+  artifactPath: string;
+  sha256Hash: string;
+  redactionApplied: boolean;
+  capturedAt: string;
+}
+
+export type ReportExportFormat = 'MARKDOWN' | 'HTML' | 'JSON';
+
+export interface ReportRecord {
+  id: string;
+  programId: string;
+  programName?: string;
+  findingId: string | null;
+  title: string;
+  exportFormat: ReportExportFormat;
+  content: string;
+  validationStatus: string;
+  createdAt: string;
+}
+
+export interface ResearchNoteRecord {
+  id: string;
+  programId: string;
+  findingId: string | null;
+  authorId: string;
+  title: string;
+  body: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ==========================================
+// OVERVIEW METRICS
+// ==========================================
 export interface OverviewMetrics {
   totalPrograms: number;
   authorizedPrograms: number;
@@ -176,6 +520,15 @@ export interface OverviewMetrics {
   deniedAuthChecks: number;
   recentAuditCount: number;
   schemaTableCount: number;
+  totalAssets: number;
+  totalEndpoints: number;
+  totalApiEndpoints: number;
+  potentialFindings: number;
+  validatedFindings: number;
+  totalEvidence: number;
+  totalReports: number;
+  completedAgentTasks: number;
+  findingsBySeverity: Array<{ severity: FindingSeverity; count: number }>;
   checkHistoryByDay: Array<{
     day: string;
     allowed: number;

@@ -1,8 +1,21 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { AiResearchAnalyst } from '../agents/aiResearchAnalyst.ts';
+import type { AssetIntelligenceAgent } from '../agents/assetIntelligenceAgent.ts';
+import type { EndpointIntelligenceAgent } from '../agents/endpointIntelligenceAgent.ts';
+import type { ReportGenerationAgent } from '../agents/reportGenerationAgent.ts';
+import type { VulnerabilityIntelligenceAgent } from '../agents/vulnerabilityIntelligenceAgent.ts';
+import type { UnifiedLlmClient } from '../ai/llmProvider.ts';
+import type { AppConfig } from '../config.ts';
 import type { ApprovalRepository } from '../db/repositories/approvalRepository.ts';
+import type { AssetRepository } from '../db/repositories/assetRepository.ts';
 import type { AuditRepository } from '../db/repositories/auditRepository.ts';
+import type { EndpointRepository } from '../db/repositories/endpointRepository.ts';
+import type { EvidenceReportRepository } from '../db/repositories/evidenceReportRepository.ts';
+import type { FindingRepository } from '../db/repositories/findingRepository.ts';
+import type { CentralOrchestrator } from '../orchestrator/centralOrchestrator.ts';
 import type { AuthorizationEngine } from '../security/authorizationEngine.ts';
+import { calculateCvss31 } from '../security/cvss.ts';
 import type { ProgramService } from '../services/programService.ts';
 
 const createProgramSchema = z.object({
@@ -35,9 +48,7 @@ const addScopeRuleSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
-const toggleScopeRuleSchema = z.object({
-  isActive: z.boolean(),
-});
+const toggleScopeRuleSchema = z.object({ isActive: z.boolean() });
 
 const policyTextSchema = z.object({
   rawPolicyText: z.string().min(1).max(50000),
@@ -66,21 +77,171 @@ const decideApprovalSchema = z.object({
   decisionNotes: z.string().trim().max(1000).optional(),
 });
 
+// Phase 2-7 Schemas
+const assetImportSchema = z.object({
+  programId: z.string().trim().min(1),
+  format: z.enum(['subfinder', 'amass', 'httpx', 'dns', 'ct_logs']),
+  rawContent: z.string().min(1).max(500_000),
+});
+
+const endpointImportSchema = z.object({
+  programId: z.string().trim().min(1),
+  format: z.enum(['katana', 'burp', 'zap', 'openapi', 'har', 'javascript']),
+  rawContent: z.string().min(1).max(500_000),
+  baseOrigin: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Base origin must start with http:// or https://')
+    .optional(),
+});
+
+const scannerImportSchema = z.object({
+  programId: z.string().trim().min(1),
+  format: z.enum(['nuclei', 'zap', 'burp']),
+  rawContent: z.string().min(1).max(500_000),
+});
+
+const createFindingSchema = z.object({
+  programId: z.string().trim().min(1),
+  title: z.string().trim().min(3).max(200),
+  affectedEndpoint: z.string().trim().min(1).max(1000),
+  vulnerabilityCategory: z.string().trim().min(2).max(100),
+  severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
+  confidenceScore: z.coerce.number().min(0).max(1).default(0.6),
+  cweId: z.string().trim().max(30).optional(),
+  cvssVector: z.string().trim().max(120).optional(),
+  technicalExplanation: z.string().trim().max(8000).optional(),
+  remediation: z.string().trim().max(4000).optional(),
+});
+
+const updateFindingSchema = z.object({
+  severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
+  validationStatus: z.enum(['UNVERIFIED', 'IN_REVIEW', 'CONFIRMED', 'FALSE_POSITIVE', 'DUPLICATE']).optional(),
+  epistemicStatus: z
+    .enum([
+      'OBSERVED_EVIDENCE',
+      'AI_INTERPRETATION',
+      'HYPOTHESIS',
+      'UNVERIFIED_FINDING',
+      'HUMAN_VALIDATED_FINDING',
+    ])
+    .optional(),
+  cweId: z.string().trim().max(30).optional(),
+  cvssVector: z.string().trim().max(120).optional(),
+  technicalExplanation: z.string().trim().max(8000).optional(),
+  remediation: z.string().trim().max(4000).optional(),
+});
+
+const cvssSchema = z.object({
+  AV: z.enum(['N', 'A', 'L', 'P']),
+  AC: z.enum(['L', 'H']),
+  PR: z.enum(['N', 'L', 'H']),
+  UI: z.enum(['N', 'R']),
+  S: z.enum(['U', 'C']),
+  C: z.enum(['N', 'L', 'H']),
+  I: z.enum(['N', 'L', 'H']),
+  A: z.enum(['N', 'L', 'H']),
+});
+
+const aiAnalyzeSchema = z.object({
+  programId: z.string().trim().min(1),
+  provider: z.enum(['gemini', 'ollama']).default('gemini'),
+  model: z.string().trim().max(80).optional(),
+  prompt: z.string().trim().min(3).max(4000),
+  httpExchange: z.string().max(30000).optional(),
+  findingId: z.string().trim().optional(),
+});
+
+const enqueueTaskSchema = z.object({
+  programId: z.string().trim().min(1),
+  agentName: z.enum([
+    'ProgramIntelligenceAgent',
+    'AssetIntelligenceAgent',
+    'EndpointIntelligenceAgent',
+    'VulnerabilityIntelligenceAgent',
+    'ApiSecurityIntelligenceAgent',
+    'AiResearchAnalyst',
+    'EvidenceIntelligenceAgent',
+    'ReportGenerationAgent',
+  ]),
+  taskType: z.string().trim().min(2).max(80),
+  dependsOnTaskId: z.string().trim().optional(),
+  requireApproval: z.boolean().optional(),
+  autoExecute: z.boolean().optional(),
+});
+
+const createEvidenceSchema = z.object({
+  programId: z.string().trim().min(1),
+  findingId: z.string().trim().optional(),
+  evidenceType: z.enum(['HTTP_EXCHANGE', 'SCREENSHOT', 'SCANNER_OUTPUT', 'LOG_SNIPPET']),
+  title: z.string().trim().min(2).max(200),
+  requestRaw: z.string().max(60000).optional(),
+  responseRaw: z.string().max(60000).optional(),
+  artifactPath: z.string().trim().max(500).optional(),
+});
+
+const generateReportSchema = z.object({
+  findingId: z.string().trim().min(1),
+  exportFormat: z.enum(['MARKDOWN', 'HTML', 'JSON']),
+  preconditions: z.string().trim().max(2000).optional(),
+  reproductionSteps: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
+  securityImpact: z.string().trim().max(2000).optional(),
+});
+
+const createNoteSchema = z.object({
+  programId: z.string().trim().min(1),
+  findingId: z.string().trim().optional(),
+  title: z.string().trim().min(2).max(200),
+  body: z.string().trim().min(2).max(15000),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+});
+
 export function createApiRouter(deps: {
+  config: AppConfig;
   programService: ProgramService;
   authEngine: AuthorizationEngine;
   approvalRepo: ApprovalRepository;
   auditRepo: AuditRepository;
+  assetRepo: AssetRepository;
+  endpointRepo: EndpointRepository;
+  findingRepo: FindingRepository;
+  evidenceRepo: EvidenceReportRepository;
+  assetAgent: AssetIntelligenceAgent;
+  endpointAgent: EndpointIntelligenceAgent;
+  vulnAgent: VulnerabilityIntelligenceAgent;
+  aiAnalyst: AiResearchAnalyst;
+  reportAgent: ReportGenerationAgent;
+  orchestrator: CentralOrchestrator;
+  llmClient: UnifiedLlmClient;
   existingTables: () => string[];
 }): Router {
   const router = Router();
-  const { programService, authEngine, approvalRepo, auditRepo, existingTables } = deps;
+  const {
+    config,
+    programService,
+    authEngine,
+    approvalRepo,
+    auditRepo,
+    assetRepo,
+    endpointRepo,
+    findingRepo,
+    evidenceRepo,
+    assetAgent,
+    endpointAgent,
+    vulnAgent,
+    aiAnalyst,
+    reportAgent,
+    orchestrator,
+    llmClient,
+    existingTables,
+  } = deps;
 
+  // Health & Overview
   router.get('/health', (_req, res) => {
     const tables = existingTables();
     res.json({
       status: 'ok',
-      phase: 1,
+      phase: 9,
       databaseTables: tables.length,
       timestamp: new Date().toISOString(),
     });
@@ -90,7 +251,24 @@ export function createApiRouter(deps: {
     res.json(programService.getOverviewMetrics());
   });
 
-  // Programs CRUD
+  router.get('/settings', (_req, res) => {
+    res.json({
+      settings: {
+        cloudProvider: 'Google Gemini (@google/genai server-side)',
+        cloudModel: 'gemini-4-hydrogen',
+        cloudConfigured: llmClient.isCloudConfigured(),
+        ollamaBaseUrl: config.ollamaBaseUrl,
+        ollamaDefaultModel: 'llama3.1:8b',
+        defaultRateLimitPerMin: config.defaultRateLimitPerMin,
+        defaultRequestBudget: config.defaultRequestBudget,
+        dbPath: config.dbPath,
+        redactionEnforced: true,
+        promptInjectionGuard: true,
+      },
+    });
+  });
+
+  // Phase 1: Programs & Scope
   router.get('/programs', (_req, res) => {
     res.json({ programs: programService.listPrograms() });
   });
@@ -101,8 +279,7 @@ export function createApiRouter(deps: {
       res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
       return;
     }
-    const created = programService.createProgram(parsed.data);
-    res.status(201).json({ program: created });
+    res.status(201).json({ program: programService.createProgram(parsed.data) });
   });
 
   router.get('/programs/:id', (req, res) => {
@@ -137,7 +314,6 @@ export function createApiRouter(deps: {
     res.json({ deleted: true });
   });
 
-  // Scope Rules
   router.post('/programs/:id/scope', (req, res) => {
     const parsed = addScopeRuleSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -145,14 +321,12 @@ export function createApiRouter(deps: {
       return;
     }
     try {
-      const rule = programService.addScopeRule(req.params.id, parsed.data);
-      res.status(201).json({ rule });
+      res.status(201).json({ rule: programService.addScopeRule(req.params.id, parsed.data) });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to add scope rule';
       const status = message.includes('UNIQUE constraint') ? 409 : 400;
       res.status(status).json({
-        error:
-          status === 409 ? 'An identical scope rule already exists on this program.' : message,
+        error: status === 409 ? 'An identical scope rule already exists on this program.' : message,
       });
     }
   });
@@ -160,14 +334,10 @@ export function createApiRouter(deps: {
   router.patch('/programs/:id/scope/:ruleId', (req, res) => {
     const parsed = toggleScopeRuleSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      res.status(400).json({ error: 'Validation failed' });
       return;
     }
-    const updated = programService.toggleScopeRule(
-      req.params.id,
-      req.params.ruleId,
-      parsed.data.isActive,
-    );
+    const updated = programService.toggleScopeRule(req.params.id, req.params.ruleId, parsed.data.isActive);
     if (!updated) {
       res.status(404).json({ error: 'Scope rule not found' });
       return;
@@ -184,33 +354,31 @@ export function createApiRouter(deps: {
     res.json({ deleted: true });
   });
 
-  // Policy Parsing & Import
   router.post('/programs/:id/policy/parse', (req, res) => {
     const parsed = policyTextSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      res.status(400).json({ error: 'Validation failed' });
       return;
     }
-    const result = programService.previewPolicyParse(parsed.data.rawPolicyText);
-    res.json(result);
+    res.json(programService.previewPolicyParse(parsed.data.rawPolicyText));
   });
 
   router.post('/programs/:id/policy/import', (req, res) => {
     const parsed = policyTextSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      res.status(400).json({ error: 'Validation failed' });
       return;
     }
     try {
-      const result = programService.importPolicy(
-        req.params.id,
-        parsed.data.rawPolicyText,
-        parsed.data.applyExtractedRules ?? true,
+      res.status(201).json(
+        programService.importPolicy(
+          req.params.id,
+          parsed.data.rawPolicyText,
+          parsed.data.applyExtractedRules ?? true,
+        ),
       );
-      res.status(201).json(result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to import policy';
-      res.status(404).json({ error: message });
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Unable to import policy' });
     }
   });
 
@@ -223,18 +391,305 @@ export function createApiRouter(deps: {
     res.json({ policy: updated });
   });
 
-  // Authorization Engine Evaluation
+  // Authorization Check
   router.post('/authorization/check', (req, res) => {
     const parsed = authCheckSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
       return;
     }
-    const decision = authEngine.evaluate(parsed.data);
-    res.json({ decision });
+    res.json({ decision: authEngine.evaluate(parsed.data) });
   });
 
-  // Human Approval Workflow
+  // Phase 2: Asset Intelligence & Attack-Surface Graph
+  router.get('/assets', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    res.json({ assets: assetRepo.listAssets(programId) });
+  });
+
+  router.post('/assets/import', (req, res) => {
+    const parsed = assetImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const result = assetAgent.importDiscoveryOutput(
+        parsed.data.programId,
+        parsed.data.format,
+        parsed.data.rawContent,
+      );
+      res.status(201).json({ result });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Asset import failed' });
+    }
+  });
+
+  router.get('/programs/:id/graph', (req, res) => {
+    try {
+      res.json({ graph: assetAgent.buildAttackSurfaceGraph(req.params.id) });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Program not found' });
+    }
+  });
+
+  // Phase 3: Endpoint & API Intelligence
+  router.get('/endpoints', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    res.json({
+      endpoints: endpointRepo.listEndpoints(programId),
+      apiEndpoints: endpointRepo.listApiEndpoints(programId),
+    });
+  });
+
+  router.post('/endpoints/import', (req, res) => {
+    const parsed = endpointImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const result = endpointAgent.importEndpoints(
+        parsed.data.programId,
+        parsed.data.format,
+        parsed.data.rawContent,
+        parsed.data.baseOrigin || undefined,
+      );
+      res.status(201).json({ result });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Endpoint import failed' });
+    }
+  });
+
+  // Phase 4: Vulnerability Intelligence & CVSS
+  router.get('/findings', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    res.json({ findings: findingRepo.listFindings({ programId }) });
+  });
+
+  router.post('/findings', (req, res) => {
+    const parsed = createFindingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    const auth = authEngine.evaluate({
+      programId: parsed.data.programId,
+      target: parsed.data.affectedEndpoint,
+      consumeBudget: false,
+    });
+    if (!auth.allowed) {
+      res.status(403).json({ error: `Target endpoint blocked by AuthorizationEngine: ${auth.reason}` });
+      return;
+    }
+    const created = findingRepo.create(parsed.data);
+    auditRepo.log({
+      programId: parsed.data.programId,
+      action: 'FINDING_CREATED',
+      resourceType: 'FINDING',
+      resourceId: created.finding.id,
+      outcome: 'SUCCESS',
+      details: { severity: created.finding.severity, isDuplicate: created.isDuplicate },
+    });
+    res.status(201).json(created);
+  });
+
+  router.patch('/findings/:id', (req, res) => {
+    const parsed = updateFindingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    const updated = findingRepo.update(req.params.id, parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'Finding not found' });
+      return;
+    }
+    auditRepo.log({
+      programId: updated.programId,
+      action: 'FINDING_UPDATED',
+      resourceType: 'FINDING',
+      resourceId: updated.id,
+      outcome: 'SUCCESS',
+      details: { validationStatus: updated.validationStatus, severity: updated.severity },
+    });
+    res.json({ finding: updated });
+  });
+
+  router.post('/findings/import', (req, res) => {
+    const parsed = scannerImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const result = vulnAgent.importScannerResults(
+        parsed.data.programId,
+        parsed.data.format,
+        parsed.data.rawContent,
+      );
+      res.status(201).json({ result });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Scanner import failed' });
+    }
+  });
+
+  router.post('/cvss/calculate', (req, res) => {
+    const parsed = cvssSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid CVSS v3.1 metrics' });
+      return;
+    }
+    res.json({ cvss: calculateCvss31(parsed.data) });
+  });
+
+  // Phase 5: AI Research Analyst
+  router.post('/ai/analyze', async (req, res) => {
+    const parsed = aiAnalyzeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const analysis = await aiAnalyst.analyze(parsed.data);
+      res.json({ analysis });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'AI analysis failed';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Phase 6: Multi-Agent Orchestrator
+  router.get('/agents', (_req, res) => {
+    res.json({
+      agents: orchestrator.getAgentDescriptors(),
+      tasks: orchestrator.listTasks(),
+    });
+  });
+
+  router.post('/tasks', async (req, res) => {
+    const parsed = enqueueTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const task = orchestrator.enqueueTask({
+        programId: parsed.data.programId,
+        agentName: parsed.data.agentName,
+        taskType: parsed.data.taskType,
+        dependsOnTaskId: parsed.data.dependsOnTaskId,
+        requireApproval: parsed.data.requireApproval,
+      });
+      const finalTask =
+        parsed.data.autoExecute && !parsed.data.requireApproval
+          ? await orchestrator.executeTask(task.id)
+          : task;
+      res.status(201).json({ task: finalTask });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to enqueue task' });
+    }
+  });
+
+  router.post('/tasks/:id/execute', async (req, res) => {
+    try {
+      const task = await orchestrator.executeTask(req.params.id);
+      res.json({ task });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Task execution failed' });
+    }
+  });
+
+  router.post('/tasks/:id/cancel', (req, res) => {
+    const task = orchestrator.cancelTask(req.params.id);
+    if (!task) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+    res.json({ task });
+  });
+
+  router.post('/orchestrator/run-workflow', async (req, res) => {
+    const programId = typeof req.body?.programId === 'string' ? req.body.programId : '';
+    if (!programId) {
+      res.status(400).json({ error: 'programId is required' });
+      return;
+    }
+    try {
+      const tasks = await orchestrator.runIntelligenceWorkflow(programId);
+      res.status(201).json({ tasks });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Workflow failed' });
+    }
+  });
+
+  // Phase 7: Evidence Vault, Reports & Research Notes
+  router.get('/evidence', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    const findingId = typeof req.query.findingId === 'string' && req.query.findingId ? req.query.findingId : undefined;
+    res.json({ evidence: evidenceRepo.listEvidence({ programId, findingId }) });
+  });
+
+  router.post('/evidence', (req, res) => {
+    const parsed = createEvidenceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    const created = evidenceRepo.createEvidence(parsed.data);
+    if (parsed.data.findingId) {
+      findingRepo.attachEvidenceRef(parsed.data.findingId, created.evidence.id);
+    }
+    auditRepo.log({
+      programId: parsed.data.programId,
+      action: 'EVIDENCE_STORED',
+      resourceType: 'EVIDENCE',
+      resourceId: created.evidence.id,
+      outcome: 'SUCCESS',
+      details: {
+        evidenceType: created.evidence.evidenceType,
+        sha256Hash: created.evidence.sha256Hash,
+        isDuplicate: created.isDuplicate,
+      },
+    });
+    res.status(201).json(created);
+  });
+
+  router.get('/reports', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    res.json({ reports: evidenceRepo.listReports(programId) });
+  });
+
+  router.post('/reports/generate', (req, res) => {
+    const parsed = generateReportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const report = reportAgent.generateReport(parsed.data);
+      res.status(201).json({ report });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Report generation failed' });
+    }
+  });
+
+  router.get('/notes', (req, res) => {
+    const programId = typeof req.query.programId === 'string' && req.query.programId ? req.query.programId : undefined;
+    res.json({ notes: evidenceRepo.listNotes(programId) });
+  });
+
+  router.post('/notes', (req, res) => {
+    const parsed = createNoteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    const note = evidenceRepo.createNote(parsed.data);
+    res.status(201).json({ note });
+  });
+
+  // Approvals & Audit Logs
   router.get('/approvals', (req, res) => {
     const status = req.query.status as 'PENDING' | 'APPROVED' | 'REJECTED' | undefined;
     const validStatuses = new Set(['PENDING', 'APPROVED', 'REJECTED']);
@@ -248,8 +703,7 @@ export function createApiRouter(deps: {
       res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
       return;
     }
-    const program = programService.getProgram(parsed.data.programId);
-    if (!program) {
+    if (!programService.getProgram(parsed.data.programId)) {
       res.status(404).json({ error: 'Program not found' });
       return;
     }
@@ -292,7 +746,6 @@ export function createApiRouter(deps: {
     res.json({ approval: updated });
   });
 
-  // Audit Logs
   router.get('/audit-logs', (req, res) => {
     const programId = typeof req.query.programId === 'string' ? req.query.programId : undefined;
     const action = typeof req.query.action === 'string' ? req.query.action : undefined;

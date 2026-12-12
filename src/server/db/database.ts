@@ -310,6 +310,167 @@ export class BountyDatabase {
         ts,
       );
     }
+
+    // Seed Phase 2-7 Records so every intelligence module starts with realistic authorized data
+    const asset1Id = 'ast_seed_portal';
+    const asset2Id = 'ast_seed_api';
+    const asset3Id = 'ast_seed_lab';
+    const insertAsset = this.db.prepare(
+      `INSERT INTO assets (id, program_id, asset_type, identifier, normalized_identifier, source_tool, status, metadata_json, first_seen_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
+    );
+    insertAsset.run(asset1Id, prog1Id, 'WEB_SERVICE', 'https://portal.acmecloud.example', 'portal.acmecloud.example', 'httpx', JSON.stringify({ httpMetadata: { statusCode: 200, title: 'Acme Cloud Portal' } }), now, now);
+    insertAsset.run(asset2Id, prog1Id, 'WEB_SERVICE', 'https://api.acmecloud.example', 'api.acmecloud.example', 'subfinder', JSON.stringify({ httpMetadata: { statusCode: 200, title: 'Acme API Gateway' } }), now, now);
+    insertAsset.run(asset3Id, prog2Id, 'WEB_SERVICE', 'http://127.0.0.1:3001', '127.0.0.1', 'httpx', JSON.stringify({ httpMetadata: { statusCode: 200, title: 'OWASP Juice Shop' } }), now, now);
+
+    const insertDom = this.db.prepare(
+      `INSERT INTO domains (id, program_id, asset_id, fqdn, apex_domain, dns_records_json, ct_log_source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertDom.run('dom_seed_01', prog1Id, asset1Id, 'portal.acmecloud.example', 'acmecloud.example', JSON.stringify({ A: ['198.51.100.42'] }), 'crt.sh', now);
+    insertDom.run('dom_seed_02', prog1Id, asset2Id, 'api.acmecloud.example', 'acmecloud.example', JSON.stringify({ A: ['198.51.100.44'] }), 'crt.sh', now);
+
+    const insertHost = this.db.prepare(
+      `INSERT INTO hosts (id, program_id, asset_id, ip_address, hostname, ports_json, http_metadata_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertHost.run('hst_seed_01', prog1Id, asset1Id, '198.51.100.42', 'portal.acmecloud.example', JSON.stringify([443]), JSON.stringify({ statusCode: 200 }), now);
+    insertHost.run('hst_seed_02', prog1Id, asset2Id, '198.51.100.44', 'api.acmecloud.example', JSON.stringify([443]), JSON.stringify({ statusCode: 200 }), now);
+
+    const insertTech = this.db.prepare(
+      `INSERT INTO technologies (id, asset_id, name, category, version, confidence, detected_by, created_at)
+       VALUES (?, ?, ?, ?, ?, 0.9, 'httpx', ?)`,
+    );
+    insertTech.run('tec_seed_01', asset1Id, 'React', 'Frontend Framework', '19', now);
+    insertTech.run('tec_seed_02', asset1Id, 'Cloudflare', 'Web Server / Edge', '', now);
+    insertTech.run('tec_seed_03', asset2Id, 'Kong', 'API Gateway / Layer', '3.6', now);
+    insertTech.run('tec_seed_04', asset2Id, 'Node.js', 'Backend Framework', '22', now);
+    insertTech.run('tec_seed_05', asset3Id, 'Express', 'Backend Framework', '4.x', now);
+
+    const ep1Id = 'ep_seed_01';
+    const ep2Id = 'ep_seed_02';
+    const ep3Id = 'ep_seed_03';
+    const insertEp = this.db.prepare(
+      `INSERT INTO endpoints (id, program_id, asset_id, url, http_method, path_pattern, query_params_json, form_fields_json, is_auth_route, source_tool, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertEp.run(ep1Id, prog1Id, asset2Id, 'https://api.acmecloud.example/v2/invoices/10492', 'GET', '/v2/invoices/{id}', JSON.stringify(['expand']), JSON.stringify([]), 0, 'openapi', now);
+    insertEp.run(ep2Id, prog1Id, asset1Id, 'https://portal.acmecloud.example/oauth/callback', 'GET', '/oauth/callback', JSON.stringify(['code', 'state']), JSON.stringify([]), 1, 'katana', now);
+    insertEp.run(ep3Id, prog2Id, asset3Id, 'http://127.0.0.1:3001/rest/products/search', 'GET', '/rest/products/search', JSON.stringify(['q']), JSON.stringify([]), 0, 'burp', now);
+
+    this.db
+      .prepare(
+        `INSERT INTO api_endpoints (id, program_id, endpoint_id, spec_version, operation_id, request_schema_json, response_schema_json, sensitive_fields_json, object_ref_risk, created_at)
+         VALUES (?, ?, ?, '3.0.3', 'getInvoiceById', '{}', ?, ?, 1, ?)`,
+      )
+      .run(
+        'api_seed_01',
+        prog1Id,
+        ep1Id,
+        JSON.stringify({ properties: { invoiceId: 'string', customerEmail: 'string', iban: 'string' } }),
+        JSON.stringify(['customerEmail', 'iban']),
+        now,
+      );
+
+    const finding1Id = 'fnd_seed_idor';
+    const finding2Id = 'fnd_seed_cors';
+    const insertFinding = this.db.prepare(
+      `INSERT INTO findings (
+        id, program_id, endpoint_id, title, affected_endpoint, vulnerability_category,
+        severity, confidence_score, epistemic_status, validation_status,
+        duplicate_fingerprint, cwe_id, cvss_vector, technical_explanation,
+        remediation, evidence_refs_json, discovered_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    const ev1Id = 'evd_seed_01';
+    insertFinding.run(
+      finding1Id,
+      prog1Id,
+      ep1Id,
+      'Potential Object-Level Authorization Gap on Invoice Retrieval Endpoint',
+      'https://api.acmecloud.example/v2/invoices/{id}',
+      'IDOR',
+      'HIGH',
+      0.82,
+      'HUMAN_VALIDATED_FINDING',
+      'CONFIRMED',
+      'fp_seed_idor_001',
+      'CWE-639',
+      'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N',
+      'Observed during controlled two-account testing: Account A could retrieve a non-sensitive test invoice owned by Account B when supplying the numeric invoice ID.',
+      'Bind invoice lookup queries to the authenticated organization and user principal server-side and replace sequential numeric identifiers with random UUIDs.',
+      JSON.stringify([ev1Id]),
+      now,
+      now,
+    );
+
+    insertFinding.run(
+      finding2Id,
+      prog1Id,
+      ep2Id,
+      'Reflective CORS Origin Header Observed on Portal API Preflight',
+      'https://portal.acmecloud.example/oauth/callback',
+      'CORS Misconfiguration',
+      'MEDIUM',
+      0.58,
+      'UNVERIFIED_FINDING',
+      'UNVERIFIED',
+      'fp_seed_cors_002',
+      'CWE-942',
+      '',
+      'Scanner Source: NUCLEI (Unverified automated observation — human verification required). Verify whether Access-Control-Allow-Credentials is true alongside sensitive user responses.',
+      'Validate the Origin header strictly against an explicit allowlist of trusted origins and avoid combining dynamic origin reflection with credentials.',
+      JSON.stringify([]),
+      now,
+      now,
+    );
+
+    const evHash = crypto.createHash('sha256').update('seed-evidence-idor').digest('hex');
+    this.db
+      .prepare(
+        `INSERT INTO evidence (id, program_id, finding_id, evidence_type, title, redacted_request, redacted_response, artifact_path, sha256_hash, redaction_applied, captured_at)
+         VALUES (?, ?, ?, 'HTTP_EXCHANGE', ?, ?, ?, '', ?, 1, ?)`,
+      )
+      .run(
+        ev1Id,
+        prog1Id,
+        finding1Id,
+        'Redacted Cross-Account Invoice Read (Test Accounts A & B)',
+        'GET /v2/invoices/10492 HTTP/1.1\nHost: api.acmecloud.example\nAuthorization: [REDACTED]\nAccept: application/json',
+        'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"invoiceId": 10492, "ownerAccount": "test-account-b", "status": "draft"}',
+        evHash,
+        now,
+      );
+
+    this.db
+      .prepare(
+        `INSERT INTO research_notes (id, program_id, finding_id, author_id, title, body, tags_json, created_at, updated_at)
+         VALUES (?, ?, ?, 'usr_lead_01', ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        'nte_seed_01',
+        prog1Id,
+        finding1Id,
+        'Invoice Endpoint Ownership Hypothesis & Verification Notes',
+        'Confirmed using two researcher-owned test accounts that /v2/invoices/{id} enforces authentication but omits tenant ownership validation. Next step: verify whether /v2/invoices/{id}/pdf shares the same handler.',
+        JSON.stringify(['idor', 'api-auth', 'verified']),
+        now,
+        now,
+      );
+
+    this.db
+      .prepare(
+        `INSERT INTO agent_tasks (id, program_id, session_id, agent_name, task_type, status, depends_on_task_id, payload_json, result_json, retry_count, max_retries, error_message, created_at, updated_at)
+         VALUES (?, ?, NULL, 'ApiSecurityIntelligenceAgent', 'AUDIT_API_SCHEMAS', 'COMPLETED', NULL, '{}', ?, 0, 3, NULL, ?, ?)`,
+      )
+      .run(
+        'tsk_seed_01',
+        prog1Id,
+        JSON.stringify({ apiOperationsAudited: 1, objectReferenceLeads: 1, sensitiveSchemaOperations: 1 }),
+        now,
+        now,
+      );
   }
 
   public close(): void {

@@ -1,17 +1,43 @@
 import type {
+  AgentDescriptor,
+  AgentName,
+  AgentTaskRecord,
+  AiAnalysisRequest,
+  AiAnalysisStructuredOutput,
+  ApiEndpointRecord,
   ApprovalRequest,
+  AssetImportFormat,
+  AssetImportResult,
+  AssetRecord,
+  AttackSurfaceGraph,
   AuditLogEntry,
   AuthorizationCheckRequest,
   AuthorizationDecision,
   AuthorizationStatus,
+  CvssInput,
+  CvssResult,
+  EndpointImportFormat,
+  EndpointImportResult,
+  EndpointRecord,
+  EvidenceRecord,
+  EvidenceType,
+  FindingRecord,
+  FindingSeverity,
   OverviewMetrics,
+  PlatformSettings,
   PolicyParseResult,
   Program,
   ProgramPolicy,
   ProgramSummary,
+  ReportExportFormat,
+  ReportRecord,
+  ResearchNoteRecord,
+  ScannerImportFormat,
+  ScannerImportResult,
   ScopeRule,
   ScopeRuleAction,
   ScopeRuleType,
+  ValidationStatus,
 } from '../shared/types.ts';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -33,6 +59,12 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   getOverview: () => requestJson<OverviewMetrics>('/api/overview'),
 
+  getSettings: async (): Promise<PlatformSettings> => {
+    const res = await requestJson<{ settings: PlatformSettings }>('/api/settings');
+    return res.settings;
+  },
+
+  // Phase 1: Programs & Scope
   listPrograms: async (): Promise<ProgramSummary[]> => {
     const res = await requestJson<{ programs: ProgramSummary[] }>('/api/programs');
     return res.programs;
@@ -83,34 +115,19 @@ export const api = {
 
   addScopeRule: async (
     programId: string,
-    body: {
-      action: ScopeRuleAction;
-      ruleType: ScopeRuleType;
-      pattern: string;
-      notes?: string;
-    },
+    body: { action: ScopeRuleAction; ruleType: ScopeRuleType; pattern: string; notes?: string },
   ): Promise<ScopeRule> => {
     const res = await requestJson<{ rule: ScopeRule }>(
       `/api/programs/${encodeURIComponent(programId)}/scope`,
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      },
+      { method: 'POST', body: JSON.stringify(body) },
     );
     return res.rule;
   },
 
-  toggleScopeRule: async (
-    programId: string,
-    ruleId: string,
-    isActive: boolean,
-  ): Promise<ScopeRule> => {
+  toggleScopeRule: async (programId: string, ruleId: string, isActive: boolean): Promise<ScopeRule> => {
     const res = await requestJson<{ rule: ScopeRule }>(
       `/api/programs/${encodeURIComponent(programId)}/scope/${encodeURIComponent(ruleId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({ isActive }),
-      },
+      { method: 'PATCH', body: JSON.stringify({ isActive }) },
     );
     return res.rule;
   },
@@ -122,13 +139,10 @@ export const api = {
     ),
 
   parsePolicyPreview: (programId: string, rawPolicyText: string) =>
-    requestJson<PolicyParseResult>(
-      `/api/programs/${encodeURIComponent(programId)}/policy/parse`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ rawPolicyText }),
-      },
-    ),
+    requestJson<PolicyParseResult>(`/api/programs/${encodeURIComponent(programId)}/policy/parse`, {
+      method: 'POST',
+      body: JSON.stringify({ rawPolicyText }),
+    }),
 
   importPolicy: (programId: string, rawPolicyText: string, applyExtractedRules = true) =>
     requestJson<{
@@ -158,6 +172,232 @@ export const api = {
     return res.decision;
   },
 
+  // Phase 2: Asset Intelligence
+  listAssets: async (programId?: string): Promise<AssetRecord[]> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    const res = await requestJson<{ assets: AssetRecord[] }>(`/api/assets${qs}`);
+    return res.assets;
+  },
+
+  importAssets: async (
+    programId: string,
+    format: AssetImportFormat,
+    rawContent: string,
+  ): Promise<AssetImportResult> => {
+    const res = await requestJson<{ result: AssetImportResult }>('/api/assets/import', {
+      method: 'POST',
+      body: JSON.stringify({ programId, format, rawContent }),
+    });
+    return res.result;
+  },
+
+  getAttackSurfaceGraph: async (programId: string): Promise<AttackSurfaceGraph> => {
+    const res = await requestJson<{ graph: AttackSurfaceGraph }>(
+      `/api/programs/${encodeURIComponent(programId)}/graph`,
+    );
+    return res.graph;
+  },
+
+  // Phase 3: Endpoints & APIs
+  listEndpoints: async (
+    programId?: string,
+  ): Promise<{ endpoints: EndpointRecord[]; apiEndpoints: ApiEndpointRecord[] }> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    return requestJson<{ endpoints: EndpointRecord[]; apiEndpoints: ApiEndpointRecord[] }>(
+      `/api/endpoints${qs}`,
+    );
+  },
+
+  importEndpoints: async (
+    programId: string,
+    format: EndpointImportFormat,
+    rawContent: string,
+    baseOrigin?: string,
+  ): Promise<EndpointImportResult> => {
+    const res = await requestJson<{ result: EndpointImportResult }>('/api/endpoints/import', {
+      method: 'POST',
+      body: JSON.stringify({ programId, format, rawContent, baseOrigin }),
+    });
+    return res.result;
+  },
+
+  // Phase 4: Vulnerabilities & CVSS
+  listFindings: async (programId?: string): Promise<FindingRecord[]> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    const res = await requestJson<{ findings: FindingRecord[] }>(`/api/findings${qs}`);
+    return res.findings;
+  },
+
+  createFinding: async (body: {
+    programId: string;
+    title: string;
+    affectedEndpoint: string;
+    vulnerabilityCategory: string;
+    severity: FindingSeverity;
+    confidenceScore: number;
+    cweId?: string;
+    cvssVector?: string;
+    technicalExplanation?: string;
+    remediation?: string;
+  }): Promise<{ finding: FindingRecord; isDuplicate: boolean }> => {
+    return requestJson<{ finding: FindingRecord; isDuplicate: boolean }>('/api/findings', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  updateFinding: async (
+    id: string,
+    patch: Partial<{
+      severity: FindingSeverity;
+      validationStatus: ValidationStatus;
+      cweId: string;
+      cvssVector: string;
+      technicalExplanation: string;
+      remediation: string;
+    }>,
+  ): Promise<FindingRecord> => {
+    const res = await requestJson<{ finding: FindingRecord }>(
+      `/api/findings/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    );
+    return res.finding;
+  },
+
+  importScannerFindings: async (
+    programId: string,
+    format: Exclude<ScannerImportFormat, 'manual'>,
+    rawContent: string,
+  ): Promise<ScannerImportResult> => {
+    const res = await requestJson<{ result: ScannerImportResult }>('/api/findings/import', {
+      method: 'POST',
+      body: JSON.stringify({ programId, format, rawContent }),
+    });
+    return res.result;
+  },
+
+  calculateCvss: async (input: CvssInput): Promise<CvssResult> => {
+    const res = await requestJson<{ cvss: CvssResult }>('/api/cvss/calculate', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.cvss;
+  },
+
+  // Phase 5: AI Research Analyst
+  analyzeWithAi: async (body: AiAnalysisRequest): Promise<AiAnalysisStructuredOutput> => {
+    const res = await requestJson<{ analysis: AiAnalysisStructuredOutput }>('/api/ai/analyze', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.analysis;
+  },
+
+  // Phase 6: Multi-Agent Orchestrator
+  getAgentsAndTasks: () =>
+    requestJson<{ agents: AgentDescriptor[]; tasks: AgentTaskRecord[] }>('/api/agents'),
+
+  enqueueTask: async (body: {
+    programId: string;
+    agentName: AgentName;
+    taskType: string;
+    requireApproval?: boolean;
+    autoExecute?: boolean;
+  }): Promise<AgentTaskRecord> => {
+    const res = await requestJson<{ task: AgentTaskRecord }>('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.task;
+  },
+
+  executeTask: async (id: string): Promise<AgentTaskRecord> => {
+    const res = await requestJson<{ task: AgentTaskRecord }>(
+      `/api/tasks/${encodeURIComponent(id)}/execute`,
+      { method: 'POST' },
+    );
+    return res.task;
+  },
+
+  cancelTask: async (id: string): Promise<AgentTaskRecord> => {
+    const res = await requestJson<{ task: AgentTaskRecord }>(
+      `/api/tasks/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' },
+    );
+    return res.task;
+  },
+
+  runWorkflow: async (programId: string): Promise<AgentTaskRecord[]> => {
+    const res = await requestJson<{ tasks: AgentTaskRecord[] }>('/api/orchestrator/run-workflow', {
+      method: 'POST',
+      body: JSON.stringify({ programId }),
+    });
+    return res.tasks;
+  },
+
+  // Phase 7: Evidence, Reports & Research Notes
+  listEvidence: async (programId?: string): Promise<EvidenceRecord[]> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    const res = await requestJson<{ evidence: EvidenceRecord[] }>(`/api/evidence${qs}`);
+    return res.evidence;
+  },
+
+  createEvidence: async (body: {
+    programId: string;
+    findingId?: string;
+    evidenceType: EvidenceType;
+    title: string;
+    requestRaw?: string;
+    responseRaw?: string;
+    artifactPath?: string;
+  }): Promise<{ evidence: EvidenceRecord; isDuplicate: boolean }> => {
+    return requestJson<{ evidence: EvidenceRecord; isDuplicate: boolean }>('/api/evidence', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  listReports: async (programId?: string): Promise<ReportRecord[]> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    const res = await requestJson<{ reports: ReportRecord[] }>(`/api/reports${qs}`);
+    return res.reports;
+  },
+
+  generateReport: async (body: {
+    findingId: string;
+    exportFormat: ReportExportFormat;
+    preconditions?: string;
+    reproductionSteps?: string[];
+    securityImpact?: string;
+  }): Promise<ReportRecord> => {
+    const res = await requestJson<{ report: ReportRecord }>('/api/reports/generate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.report;
+  },
+
+  listNotes: async (programId?: string): Promise<ResearchNoteRecord[]> => {
+    const qs = programId ? `?programId=${encodeURIComponent(programId)}` : '';
+    const res = await requestJson<{ notes: ResearchNoteRecord[] }>(`/api/notes${qs}`);
+    return res.notes;
+  },
+
+  createNote: async (body: {
+    programId: string;
+    findingId?: string;
+    title: string;
+    body: string;
+    tags?: string[];
+  }): Promise<ResearchNoteRecord> => {
+    const res = await requestJson<{ note: ResearchNoteRecord }>('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.note;
+  },
+
+  // Approvals & Audit
   listApprovals: async (status?: 'PENDING' | 'APPROVED' | 'REJECTED'): Promise<ApprovalRequest[]> => {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
     const res = await requestJson<{ approvals: ApprovalRequest[] }>(`/api/approvals${qs}`);
@@ -185,10 +425,7 @@ export const api = {
   ): Promise<ApprovalRequest> => {
     const res = await requestJson<{ approval: ApprovalRequest }>(
       `/api/approvals/${encodeURIComponent(id)}/decision`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ decision, decisionNotes }),
-      },
+      { method: 'POST', body: JSON.stringify({ decision, decisionNotes }) },
     );
     return res.approval;
   },

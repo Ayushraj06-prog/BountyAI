@@ -317,6 +317,28 @@ export class ProgramService {
     const pendingApprovals = this.approvalRepo.list('PENDING').length;
     const recentAudits = this.auditRepo.list({ limit: 100 }).length;
 
+    const db = this.database.db;
+    const totalAssets = (db.prepare('SELECT COUNT(*) AS count FROM assets').get() as { count: number }).count ?? 0;
+    const totalEndpoints = (db.prepare('SELECT COUNT(*) AS count FROM endpoints').get() as { count: number }).count ?? 0;
+    const totalApiEndpoints = (db.prepare('SELECT COUNT(*) AS count FROM api_endpoints').get() as { count: number }).count ?? 0;
+    const findingTotals = db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN validation_status = 'CONFIRMED' THEN 1 ELSE 0 END) AS validated
+         FROM findings
+         WHERE validation_status NOT IN ('FALSE_POSITIVE', 'DUPLICATE')`,
+      )
+      .get() as { total: number; validated: number | null };
+    const sevRows = db
+      .prepare('SELECT severity, COUNT(*) AS count FROM findings GROUP BY severity')
+      .all() as Array<{ severity: OverviewMetrics['findingsBySeverity'][number]['severity']; count: number }>;
+    const sevMap = new Map(sevRows.map((r) => [r.severity, r.count]));
+    const totalEvidence = (db.prepare('SELECT COUNT(*) AS count FROM evidence').get() as { count: number }).count ?? 0;
+    const totalReports = (db.prepare('SELECT COUNT(*) AS count FROM reports').get() as { count: number }).count ?? 0;
+    const completedAgentTasks = (
+      db.prepare("SELECT COUNT(*) AS count FROM agent_tasks WHERE status = 'COMPLETED'").get() as { count: number }
+    ).count ?? 0;
+
     return {
       totalPrograms: programs.length,
       authorizedPrograms: programs.filter((p) => p.authorizationStatus === 'AUTHORIZED').length,
@@ -329,6 +351,18 @@ export class ProgramService {
       deniedAuthChecks: authStats.denied,
       recentAuditCount: recentAudits,
       schemaTableCount: this.database.getSchemaTableCount(),
+      totalAssets,
+      totalEndpoints,
+      totalApiEndpoints,
+      potentialFindings: findingTotals.total ?? 0,
+      validatedFindings: findingTotals.validated ?? 0,
+      totalEvidence,
+      totalReports,
+      completedAgentTasks,
+      findingsBySeverity: (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'] as const).map((severity) => ({
+        severity,
+        count: sevMap.get(severity) ?? 0,
+      })),
       checkHistoryByDay: authStats.byDay,
     };
   }

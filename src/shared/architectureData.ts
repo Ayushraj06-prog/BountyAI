@@ -119,7 +119,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 2,
     title: 'Asset Intelligence',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Importers for Subfinder, Amass, httpx, DNS, and CT log datasets',
       'Technology classification and asset deduplication pipeline',
@@ -130,7 +130,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 3,
     title: 'Endpoint & API Intelligence',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Parsers for Katana, Burp Suite XML/JSON, OWASP ZAP, OpenAPI, and HAR files',
       'Query parameter, form field, and authentication route classification',
@@ -141,7 +141,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 4,
     title: 'Vulnerability Intelligence',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Nuclei JSON and scanner report ingestion with duplicate fingerprinting',
       'False-positive indicator checks and missing-evidence diagnostics',
@@ -152,7 +152,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 5,
     title: 'AI Intelligence & LLM Abstraction',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Common LLM provider interface supporting local Ollama and server-side Cloud AI',
       'Structured JSON schema validation, retry backoff, and prompt-injection framing',
@@ -163,7 +163,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 6,
     title: 'Multi-Agent Orchestration',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Central Orchestrator with Agent Registry and persistent task dependency DAG',
       'Sequential and parallel dataset analysis queues with cancellation and timeouts',
@@ -174,7 +174,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 7,
     title: 'Evidence Vault & Reporting',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Redacted HTTP exchange viewer, screenshot attachments, and SHA-256 integrity verification',
       'CWE classification and CVSS-assisted severity calculator',
@@ -185,7 +185,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 8,
     title: 'Advanced Research Dashboard & Analytics',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Interactive attack-surface relationship graph explorer',
       'AI Research Center, Agent Control Center, and Evidence Manager views',
@@ -196,7 +196,7 @@ export const PHASE_ROADMAP: PhaseSpec[] = [
   {
     phase: 9,
     title: 'Testing, Local Lab Integration & Hardening',
-    status: 'Planned',
+    status: 'Completed',
     deliverables: [
       'Integration tests against intentionally vulnerable local lab applications',
       'Security regression suite (SSRF, injection, redaction, auth bypass checks)',

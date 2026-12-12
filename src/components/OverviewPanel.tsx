@@ -3,6 +3,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -19,6 +20,14 @@ interface OverviewPanelProps {
   loading: boolean;
   onNavigate: (section: NavSection, programId?: string) => void;
 }
+
+const SEVERITY_COLORS: Record<string, string> = {
+  CRITICAL: '#991B1B',
+  HIGH: '#DC2626',
+  MEDIUM: '#D97706',
+  LOW: '#1D4ED8',
+  INFO: '#64748B',
+};
 
 function statusTextClass(status: string): string {
   switch (status) {
@@ -82,252 +91,281 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Authorization &amp; Research Control Plane
+            Vulnerability Intelligence Overview
           </h1>
           <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-            Phase 1 foundation enforcing explicit program authorization, strict scope boundaries,
-            network safety guards, and immutable audit logging across {metrics?.schemaTableCount ?? 18}{' '}
-            provisioned database tables.
+            Authorized programs, normalized attack surfaces, discovered endpoints, correlated
+            findings, and multi-agent research workflows backed by {metrics?.schemaTableCount ?? 18}{' '}
+            SQLite tables.
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigate('authorization')}
+            onClick={() => onNavigate('agents')}
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1D4ED8] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
           >
-            <span>Test Authorization Gate</span>
+            <span>Open Agent Control</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* 4-Column KPI Strip (single flat surface divided cleanly) */}
+      {/* Primary 4-Column KPI Strip */}
       <section className="bg-white border border-slate-200 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-        <div className="p-5">
+        <button
+          type="button"
+          onClick={() => onNavigate('programs')}
+          className="p-5 text-left hover:bg-slate-50/70 transition-colors"
+        >
           <p className="text-xs font-medium text-slate-500">Authorized Programs</p>
           <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
             {metrics?.authorizedPrograms ?? 0}
-            <span className="text-sm font-normal text-slate-400">
-              {' '}
-              / {metrics?.totalPrograms ?? 0}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Deny-by-default for non-authorized</p>
-        </div>
-
-        <div className="p-5">
-          <p className="text-xs font-medium text-slate-500">Active Scope Rules</p>
-          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-            {(metrics?.totalAllowRules ?? 0) + (metrics?.totalExcludeRules ?? 0)}
+            <span className="text-sm font-normal text-slate-400"> / {metrics?.totalPrograms ?? 0}</span>
           </p>
           <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
             {metrics?.totalAllowRules ?? 0} allow · {metrics?.totalExcludeRules ?? 0} exclude
           </p>
-        </div>
+        </button>
 
-        <div className="p-5">
-          <p className="text-xs font-medium text-slate-500">Authorization Checks</p>
+        <button
+          type="button"
+          onClick={() => onNavigate('assets')}
+          className="p-5 text-left hover:bg-slate-50/70 transition-colors"
+        >
+          <p className="text-xs font-medium text-slate-500">Authorized Assets &amp; Endpoints</p>
           <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-            {metrics?.totalAuthChecks ?? 0}
+            {metrics?.totalAssets ?? 0}
+            <span className="text-sm font-normal text-slate-400"> assets</span>
           </p>
           <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-            <span className="text-[#15803D]">{metrics?.allowedAuthChecks ?? 0} allowed</span>
+            {metrics?.totalEndpoints ?? 0} endpoints · {metrics?.totalApiEndpoints ?? 0} APIs
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('vulnerabilities')}
+          className="p-5 text-left hover:bg-slate-50/70 transition-colors"
+        >
+          <p className="text-xs font-medium text-slate-500">Findings &amp; Validation</p>
+          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+            {metrics?.potentialFindings ?? 0}
+            <span className="text-sm font-normal text-slate-400"> tracked</span>
+          </p>
+          <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+            <span className="text-[#15803D]">{metrics?.validatedFindings ?? 0} human-validated</span>
             {' · '}
-            <span className="text-[#B91C1C]">{metrics?.deniedAuthChecks ?? 0} denied</span>
+            {metrics?.totalReports ?? 0} reports
           </p>
-        </div>
+        </button>
 
-        <div className="p-5">
-          <p className="text-xs font-medium text-slate-500">Pending Human Reviews</p>
+        <button
+          type="button"
+          onClick={() => onNavigate('audit')}
+          className="p-5 text-left hover:bg-slate-50/70 transition-colors"
+        >
+          <p className="text-xs font-medium text-slate-500">Governance &amp; Agents</p>
           <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-            {metrics?.pendingApprovals ?? 0}
+            {metrics?.completedAgentTasks ?? 0}
+            <span className="text-sm font-normal text-slate-400"> agent runs</span>
           </p>
           <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-            {metrics?.unresolvedAmbiguities ?? 0} policy ambiguities flagged
+            {metrics?.pendingApprovals ?? 0} pending approvals · {metrics?.totalEvidence ?? 0} evidence
           </p>
-        </div>
+        </button>
       </section>
 
-      {/* Main 2-Column Split: Authorization Activity Chart + Programs Quick Table */}
+      {/* Two Charts Row: Findings Severity Distribution + Authorization Gate Decisions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
-          <div className="flex items-center justify-between gap-4 mb-4">
+        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
+          <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Authorization Decisions</h2>
+              <h2 className="text-base font-semibold text-slate-900">Findings by Severity</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Daily evaluations recorded in SQLite audit ledger
-              </p>
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-[220px]">
-            {metrics && metrics.checkHistoryByDay.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={metrics.checkHistoryByDay} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={{ stroke: '#E2E8F0' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      borderColor: '#E2E8F0',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="allowed" name="Allowed" stackId="a" fill="#15803D" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="denied" name="Denied" stackId="a" fill="#B91C1C" radius={[0, 0, 0, 0]} />
-                  <Bar
-                    dataKey="approvalRequired"
-                    name="Approval Required"
-                    stackId="a"
-                    fill="#B45309"
-                    radius={[3, 3, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[220px] flex items-center justify-center text-sm text-slate-500">
-                Run checks in the Authorization Inspector to populate activity.
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Program Authorization Registry</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Active rate limits, request budgets, and scope rule counts
+                Includes unverified hypotheses and human-validated findings
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('programs')}
+              onClick={() => onNavigate('vulnerabilities')}
               className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
             >
-              Manage all
+              Inspect findings
             </button>
           </div>
+          <div className="flex-1 min-h-[210px]">
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart
+                data={metrics?.findingsBySeverity ?? []}
+                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis
+                  dataKey="severity"
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#E2E8F0',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="count" name="Findings" radius={[4, 4, 0, 0]}>
+                  {(metrics?.findingsBySeverity ?? []).map((entry) => (
+                    <Cell key={entry.severity} fill={SEVERITY_COLORS[entry.severity] ?? '#64748B'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
 
-          <div className="overflow-x-auto flex-1">
+        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-6 flex flex-col">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Authorization Gate Activity</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {metrics?.allowedAuthChecks ?? 0} allowed · {metrics?.deniedAuthChecks ?? 0} denied
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('authorization')}
+              className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+            >
+              Test target
+            </button>
+          </div>
+          <div className="flex-1 min-h-[210px]">
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart
+                data={metrics?.checkHistoryByDay ?? []}
+                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis
+                  dataKey="day"
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#E2E8F0',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="allowed" name="Allowed" stackId="a" fill="#15803D" />
+                <Bar dataKey="denied" name="Denied" stackId="a" fill="#B91C1C" />
+                <Bar dataKey="approvalRequired" name="Approval Required" stackId="a" fill="#B45309" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+
+      {/* Programs Quick Registry + Recent Audit Trail */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">Programs</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('programs')}
+              className="text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Manage
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {programs.map((program) => (
+              <button
+                key={program.id}
+                type="button"
+                onClick={() => onNavigate('assets', program.id)}
+                className="w-full text-left px-6 py-3.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">{program.name}</p>
+                  <p className="text-xs text-slate-500 font-mono tabular-nums">
+                    {program.allowRuleCount} allow · {program.excludeRuleCount} excl ·{' '}
+                    {program.requestsConsumed}/{program.requestBudget} req
+                  </p>
+                </div>
+                <span className={`text-xs shrink-0 ${statusTextClass(program.authorizationStatus)}`}>
+                  {formatStatusLabel(program.authorizationStatus)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">Recent Research &amp; Audit Activity</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('audit')}
+              className="text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Full ledger
+            </button>
+          </div>
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-2.5 px-6">Program</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Rules</th>
-                  <th className="py-2.5 px-6 text-right">Budget Used</th>
+                  <th className="py-2.5 px-5">Time</th>
+                  <th className="py-2.5 px-3">Action</th>
+                  <th className="py-2.5 px-3">Target / Resource</th>
+                  <th className="py-2.5 px-5 text-right">Outcome</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {programs.map((program) => (
-                  <tr
-                    key={program.id}
-                    onClick={() => onNavigate('scope', program.id)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 px-6">
-                      <div className="font-medium text-slate-900">{program.name}</div>
-                      <div className="text-xs text-slate-500">
-                        {program.platform}
-                        {program.allowLocalLab ? ' · Local lab enabled' : ''}
-                      </div>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {recentLogs.slice(0, 7).map((entry) => (
+                  <tr key={entry.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-5 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                      {formatShortTime(entry.createdAt)}
                     </td>
-                    <td className={`py-3 px-4 text-xs ${statusTextClass(program.authorizationStatus)}`}>
-                      {formatStatusLabel(program.authorizationStatus)}
+                    <td className="py-2.5 px-3 font-mono text-slate-800 whitespace-nowrap">
+                      {entry.action}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-700">
-                      {program.allowRuleCount} / -{program.excludeRuleCount}
+                    <td className="py-2.5 px-3 font-mono text-slate-600 truncate max-w-[220px]">
+                      {entry.resourceId ?? '—'}
                     </td>
-                    <td className="py-3 px-6 text-right font-mono tabular-nums text-xs text-slate-700">
-                      {program.requestsConsumed.toLocaleString()} / {program.requestBudget.toLocaleString()}
+                    <td className={`py-2.5 px-5 text-right whitespace-nowrap ${statusTextClass(entry.outcome)}`}>
+                      {formatStatusLabel(entry.outcome)}
                     </td>
                   </tr>
                 ))}
-                {programs.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
-                      No programs registered yet. Create a program to begin configuring scope policies.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
         </section>
       </div>
-
-      {/* Recent Immutable Audit Trail */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Recent Security Audit Events</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Every target check, scope modification, and policy review is recorded with credential redaction
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('audit')}
-            className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
-          >
-            View full ledger
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                <th className="py-2.5 px-6">Timestamp</th>
-                <th className="py-2.5 px-4">Action</th>
-                <th className="py-2.5 px-4">Program</th>
-                <th className="py-2.5 px-4">Target / Resource</th>
-                <th className="py-2.5 px-6 text-right">Outcome</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {recentLogs.slice(0, 8).map((entry) => (
-                <tr key={entry.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-6 font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                    {formatShortTime(entry.createdAt)}
-                  </td>
-                  <td className="py-2.5 px-4 font-mono text-slate-800 whitespace-nowrap">
-                    {entry.action}
-                  </td>
-                  <td className="py-2.5 px-4 text-slate-600 truncate max-w-[180px]">
-                    {entry.programName ?? 'System'}
-                  </td>
-                  <td className="py-2.5 px-4 font-mono text-slate-700 truncate max-w-[320px]">
-                    {entry.resourceId ?? '—'}
-                  </td>
-                  <td className={`py-2.5 px-6 text-right whitespace-nowrap ${statusTextClass(entry.outcome)}`}>
-                    {formatStatusLabel(entry.outcome)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
 };
