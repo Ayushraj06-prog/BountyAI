@@ -188,9 +188,21 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               Click any step below to jump straight in — sample data is preloaded so you can try everything right away.
             </p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-[#15803D] font-medium">
-            {quickSteps.filter((s) => s.done).length} / 5 steps have data
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('upload_guide')}
+              className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+            >
+              How to export &amp; upload files (Step-by-step)
+            </button>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <span className="text-xs font-mono tabular-nums text-[#15803D] font-medium">
+              {quickSteps.filter((s) => s.done).length} / 5 steps have data
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

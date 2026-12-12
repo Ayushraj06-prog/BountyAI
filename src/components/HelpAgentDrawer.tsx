@@ -45,6 +45,16 @@ export const PAGE_HELP_CONTENT: Record<
       'Why was my URL blocked by the Authorization Engine?',
     ],
   },
+  upload_guide: {
+    title: 'Capture & Upload Guide',
+    simpleTip:
+      'Pick any file type (Browser HAR, OpenAPI JSON, JS bundle, Two-Account responses, or ZAP/Burp/CLI exports), check off each capture step, and upload directly from this page.',
+    quickQuestions: [
+      'Which file is the easiest to export first if I have never done security testing?',
+      'My HAR upload blocked some URLs as out of scope — how do I allow my domain?',
+      'How do I export a Traditional JSON Report from OWASP ZAP?',
+    ],
+  },
   programs: {
     title: 'Program Manager',
     simpleTip:

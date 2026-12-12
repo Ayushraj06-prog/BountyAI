@@ -17,6 +17,7 @@ import {
   Route,
   Settings,
   ShieldCheck,
+  Upload,
   X,
   Zap,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { PAGE_HELP_CONTENT } from './HelpAgentDrawer.tsx';
 export type NavSection =
   | 'overview'
   | 'quick_audit'
+  | 'upload_guide'
   | 'programs'
   | 'scope'
   | 'authorization'
@@ -61,6 +63,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', breadcrumb: 'Research Overview', group: 'Governance', essential: true, icon: LayoutDashboard },
   { id: 'quick_audit', label: 'Quick Audit', breadcrumb: 'One-Click Audit & Auto-Triage', group: 'Governance', essential: true, icon: Zap },
+  { id: 'upload_guide', label: 'Upload Guide', breadcrumb: 'Step-by-Step Capture & Upload', group: 'Governance', essential: true, icon: Upload },
   { id: 'programs', label: 'Program Manager', breadcrumb: 'Programs & Policies', group: 'Governance', essential: true, icon: FolderKanban },
   { id: 'scope', label: 'Scope Studio', breadcrumb: 'Scope Rules & Exclusions', group: 'Governance', essential: true, icon: FileCode2 },
   { id: 'authorization', label: 'Auth Inspector', breadcrumb: 'Authorization Engine', group: 'Governance', essential: false, icon: ShieldCheck },

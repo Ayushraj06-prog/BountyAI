@@ -13,7 +13,7 @@ interface QuickAuditPanelProps {
   selectedProgramId: string | null;
   onSelectProgram: (id: string) => void;
   onRefreshGlobal: () => Promise<void>;
-  onNavigate: (section: 'hunting' | 'vulnerabilities' | 'reports' | 'scope') => void;
+  onNavigate: (section: 'hunting' | 'vulnerabilities' | 'reports' | 'scope' | 'upload_guide') => void;
 }
 
 const SAMPLE_HAR_BUNDLE = JSON.stringify(
@@ -71,7 +71,7 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
   onNavigate,
 }) => {
   const activeProgram = programs.find((p) => p.id === selectedProgramId) ?? programs[0] ?? null;
-  const [tab, setTab] = useState<'triage' | 'passive'>('triage');
+  const [tab, setTab] = useState<'triage' | 'passive' | 'guide'>('triage');
 
   // Auto-Triage File Pipeline state
   const [fileName, setFileName] = useState('');
@@ -200,6 +200,17 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
         >
           Safe Passive Live Audit (Read-Only)
         </button>
+        <button
+          type="button"
+          onClick={() => setTab('guide')}
+          className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors ${
+            tab === 'guide'
+              ? 'bg-[#0F172A] text-white'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          How to Get &amp; Upload Files (Step-by-Step)
+        </button>
       </div>
 
       {/* TAB 1: DROP-A-FILE AUTO-TRIAGE */}
@@ -217,16 +228,25 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
                   your top bug leads.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFileName('sample-capture.har');
-                  setRawContent(SAMPLE_HAR_BUNDLE);
-                }}
-                className="px-3 py-1.5 text-xs font-medium text-[#1D4ED8] bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md"
-              >
-                Load Sample HAR Capture
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('upload_guide')}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md whitespace-nowrap"
+                >
+                  Need a file? Step-by-Step Upload Guide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFileName('sample-capture.har');
+                    setRawContent(SAMPLE_HAR_BUNDLE);
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-[#1D4ED8] bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md whitespace-nowrap"
+                >
+                  Load Sample HAR Capture
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleRunAutoTriage} className="space-y-4">
@@ -508,6 +528,187 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
               )}
             </section>
           )}
+        </div>
+      )}
+
+      {/* TAB 3: BEGINNER STEP-BY-STEP CAPTURE & UPLOAD GUIDE */}
+      {tab === 'guide' && (
+        <div className="space-y-4">
+          <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-5 text-xs">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Before You Upload: Set Up Your Authorized Program (1 Minute)
+              </h2>
+              <ol className="mt-2 list-decimal pl-5 space-y-1 text-slate-700 leading-relaxed">
+                <li>
+                  Click <strong>New Program</strong> in the top-right corner, enter your website name,
+                  and set <strong>Authorization Status</strong> to <strong>AUTHORIZED</strong>.
+                </li>
+                <li>
+                  Open <strong>Scope Studio</strong> in the left sidebar and add an{' '}
+                  <strong>ALLOW</strong> rule for your domain (for example,{' '}
+                  <code className="font-mono text-slate-900">*.yourdomain.com</code> or{' '}
+                  <code className="font-mono text-slate-900">yourdomain.com</code>).
+                </li>
+                <li>
+                  Select your program from the dropdown at the top-right of this page before uploading.
+                </li>
+              </ol>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-slate-200">
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  1. Browser HAR File (Easiest — No Extra Software)
+                </h3>
+                <p className="text-slate-600">
+                  Captures every page and API call your browser makes while you browse your site normally.
+                </p>
+                <ol className="list-decimal pl-5 space-y-1 text-slate-700">
+                  <li>Open your website in Chrome, Edge, or Firefox.</li>
+                  <li>
+                    Press <strong>F12</strong> (or right-click → <strong>Inspect</strong>) and open
+                    the <strong>Network</strong> tab.
+                  </li>
+                  <li>
+                    Check <strong>Preserve log</strong>, then click around your site (login, profile,
+                    settings, invoices, search).
+                  </li>
+                  <li>
+                    Click the download icon (<strong>Export HAR</strong> in Chrome/Edge, or gear icon
+                    → <strong>Save All As HAR</strong> in Firefox).
+                  </li>
+                  <li>
+                    Switch to the <strong>Drop-a-File Auto-Triage</strong> tab here, upload the{' '}
+                    <code className="font-mono">.har</code> file, and click{' '}
+                    <strong>Run One-Click Auto-Triage</strong>.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  2. OpenAPI / Swagger Spec (Finds Shadow APIs)
+                </h3>
+                <p className="text-slate-600">
+                  Lets BountyAI compare your official API docs against real traffic to spot undocumented
+                  Shadow APIs and sensitive fields.
+                </p>
+                <ol className="list-decimal pl-5 space-y-1 text-slate-700">
+                  <li>
+                    Locate your project&apos;s <code className="font-mono">openapi.json</code> or{' '}
+                    <code className="font-mono">swagger.json</code> file (from your code repo or your
+                    API docs URL).
+                  </li>
+                  <li>
+                    Upload that <code className="font-mono">.json</code> file in{' '}
+                    <strong>Drop-a-File Auto-Triage</strong>.
+                  </li>
+                  <li>
+                    Open <strong>Bug Hunting Lab → Priority &amp; Attack Chains</strong> to see
+                    undocumented routes and sensitive schemas ranked automatically.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  3. Frontend JavaScript Files (Finds Hidden Routes &amp; DOM Sinks)
+                </h3>
+                <p className="text-slate-600">
+                  Uncovers internal API paths, GraphQL operations, cloud bucket links, and client-side
+                  DOM/postMessage sinks.
+                </p>
+                <ol className="list-decimal pl-5 space-y-1 text-slate-700">
+                  <li>
+                    In DevTools → <strong>Network</strong> tab, filter by <strong>JS</strong> and
+                    reload your site.
+                  </li>
+                  <li>
+                    Click your app&apos;s main bundle (e.g. <code className="font-mono">app.js</code>{' '}
+                    or <code className="font-mono">main.chunk.js</code>) → <strong>Response</strong>{' '}
+                    tab, and copy or save it.
+                  </li>
+                  <li>
+                    Enter your site&apos;s origin (e.g.{' '}
+                    <code className="font-mono">https://yourdomain.com</code>) in{' '}
+                    <strong>Base Origin</strong> and upload the <code className="font-mono">.js</code>{' '}
+                    file here (or paste it in <strong>Bug Hunting Lab → JS &amp; Shadow API Miner</strong>).
+                  </li>
+                </ol>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  4. Two-Account Responses (Check for IDOR / Access Control Bugs)
+                </h3>
+                <p className="text-slate-600">
+                  The most reliable way to test if Account B can read Account A&apos;s private data.
+                </p>
+                <ol className="list-decimal pl-5 space-y-1 text-slate-700">
+                  <li>
+                    Create two test accounts you own on your site (<strong>Account A</strong> and{' '}
+                    <strong>Account B</strong>).
+                  </li>
+                  <li>
+                    In DevTools → <strong>Network</strong>, request a private item (like an invoice or
+                    profile) as Account A and copy the JSON response.
+                  </li>
+                  <li>
+                    In an incognito window logged in as Account B, request that same URL and copy the
+                    HTTP status + response.
+                  </li>
+                  <li>
+                    Open <strong>Bug Hunting Lab → Access Control Diff</strong>, paste both responses,
+                    and click <strong>Run Differential Analysis</strong>.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="space-y-2 md:col-span-2 pt-3 border-t border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  5. Exporting From Authorized Security Tools (Optional — For Deeper Audits)
+                </h3>
+                <ul className="list-disc pl-5 space-y-1 text-slate-700">
+                  <li>
+                    <strong>OWASP ZAP</strong>: After running an authorized audit on your site, go to{' '}
+                    <em>Report → Generate Report → Traditional JSON Report</em>, then upload the{' '}
+                    <code className="font-mono">.json</code> file in{' '}
+                    <strong>Drop-a-File Auto-Triage</strong>.
+                  </li>
+                  <li>
+                    <strong>Burp Suite</strong>: Export site map / issues as JSON (or copy raw HTTP
+                    requests/responses) and upload here or paste into{' '}
+                    <strong>Bug Hunting Lab → JWT, CORS &amp; Header Inspector</strong>.
+                  </li>
+                  <li>
+                    <strong>Subfinder / httpx / Katana / Nuclei</strong>: Save standard text or JSON
+                    output from your authorized local run (e.g.{' '}
+                    <code className="font-mono">.txt</code> or <code className="font-mono">.json</code>
+                    ) and drop it directly into <strong>Drop-a-File Auto-Triage</strong>—BountyAI
+                    auto-detects the format and blocks any out-of-scope entries automatically.
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setTab('triage')}
+                className="px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg"
+              >
+                Go to Drop-a-File Auto-Triage
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('scope')}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+              >
+                Open Scope Studio First
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </div>

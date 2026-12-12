@@ -10,6 +10,7 @@ import { api } from './lib/api.ts';
 import { Layout, type NavSection } from './components/Layout.tsx';
 import { OverviewPanel } from './components/OverviewPanel.tsx';
 import { QuickAuditPanel } from './components/QuickAuditPanel.tsx';
+import { UploadGuidePanel } from './components/UploadGuidePanel.tsx';
 import { ProgramManagerPanel } from './components/ProgramManagerPanel.tsx';
 import { ScopeStudioPanel } from './components/ScopeStudioPanel.tsx';
 import { AuthInspectorPanel } from './components/AuthInspectorPanel.tsx';
@@ -148,6 +149,18 @@ export default function App() {
           onSelectProgram={setSelectedProgramId}
           onRefreshGlobal={refreshAll}
           onNavigate={(sec) => handleNavigate(sec)}
+        />
+      )}
+
+      {activeSection === 'upload_guide' && (
+        <UploadGuidePanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+          onNavigate={handleNavigate}
+          onNewProgram={handleNewProgram}
+          onOpenHelp={handleOpenHelp}
         />
       )}
 
