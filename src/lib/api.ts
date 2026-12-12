@@ -40,10 +40,14 @@ import type {
   AccessControlDiffRequest,
   AccessControlDiffResult,
   AttackSurfacePriorities,
+  AutoTriageRequest,
+  AutoTriageResult,
   HelpAskRequest,
   HelpAskResponse,
   HttpSecurityInspectResult,
   JsBundleAnalysisResult,
+  PassiveAuditRequest,
+  PassiveLiveAuditResult,
   ValidationStatus,
 } from '../shared/types.ts';
 
@@ -503,5 +507,22 @@ export const api = {
       body: JSON.stringify(body),
     });
     return res.reply;
+  },
+
+  // Safe Passive Automation & Drop-a-File Auto-Triage
+  runPassiveAudit: async (body: PassiveAuditRequest): Promise<PassiveLiveAuditResult> => {
+    const res = await requestJson<{ result: PassiveLiveAuditResult }>(
+      '/api/automation/passive-audit',
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+    return res.result;
+  },
+
+  runAutoTriage: async (body: AutoTriageRequest): Promise<AutoTriageResult> => {
+    const res = await requestJson<{ result: AutoTriageResult }>('/api/automation/auto-triage', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.result;
   },
 };

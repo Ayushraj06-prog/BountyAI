@@ -23,6 +23,7 @@ import {
   analyzeJavaScriptBundle,
   computeAttackSurfacePriorities,
 } from '../analyzers/deepResearchAnalyzers.ts';
+import type { AutomationService } from '../services/automationService.ts';
 import type { ProgramService } from '../services/programService.ts';
 
 const createProgramSchema = z.object({
@@ -249,6 +250,30 @@ const helpAskSchema = z.object({
     .optional(),
 });
 
+const passiveAuditSchema = z.object({
+  programId: z.string().trim().min(1),
+  targetUrl: z
+    .string()
+    .trim()
+    .min(8)
+    .max(2048)
+    .refine((v) => /^https?:\/\//i.test(v), 'Target URL must start with http:// or https://'),
+  checkRobotsAndSecurityTxt: z.boolean().optional(),
+  promoteIssuesToFindings: z.boolean().optional(),
+});
+
+const autoTriageSchema = z.object({
+  programId: z.string().trim().min(1),
+  fileName: z.string().trim().max(260).optional(),
+  rawContent: z.string().min(1).max(500_000),
+  baseOrigin: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Base origin must start with http:// or https://')
+    .optional(),
+  runAgentsWorkflow: z.boolean().optional(),
+});
+
 export function createApiRouter(deps: {
   config: AppConfig;
   programService: ProgramService;
@@ -266,6 +291,7 @@ export function createApiRouter(deps: {
   helpAgent: HelpGuideAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
+  automationService: AutomationService;
   llmClient: UnifiedLlmClient;
   existingTables: () => string[];
 }): Router {
@@ -287,6 +313,7 @@ export function createApiRouter(deps: {
     helpAgent,
     reportAgent,
     orchestrator,
+    automationService,
     llmClient,
     existingTables,
   } = deps;
@@ -981,6 +1008,37 @@ export function createApiRouter(deps: {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Help Agent could not reach the AI model.',
       });
+    }
+  });
+
+  // Safe Passive Automation & Drop-a-File Auto-Triage
+  router.post('/automation/passive-audit', async (req, res) => {
+    const parsed = passiveAuditSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const result = await automationService.runPassiveLiveAudit(parsed.data);
+      res.json({ result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Passive audit failed';
+      const status = message.startsWith('Blocked by AuthorizationEngine') ? 403 : 400;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  router.post('/automation/auto-triage', async (req, res) => {
+    const parsed = autoTriageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    try {
+      const result = await automationService.runAutoTriagePipeline(parsed.data);
+      res.json({ result });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Auto-triage failed' });
     }
   });
 

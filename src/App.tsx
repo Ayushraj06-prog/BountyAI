@@ -9,6 +9,7 @@ import type {
 import { api } from './lib/api.ts';
 import { Layout, type NavSection } from './components/Layout.tsx';
 import { OverviewPanel } from './components/OverviewPanel.tsx';
+import { QuickAuditPanel } from './components/QuickAuditPanel.tsx';
 import { ProgramManagerPanel } from './components/ProgramManagerPanel.tsx';
 import { ScopeStudioPanel } from './components/ScopeStudioPanel.tsx';
 import { AuthInspectorPanel } from './components/AuthInspectorPanel.tsx';
@@ -137,6 +138,16 @@ export default function App() {
           loading={loading}
           onNavigate={handleNavigate}
           onOpenHelp={handleOpenHelp}
+        />
+      )}
+
+      {activeSection === 'quick_audit' && (
+        <QuickAuditPanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+          onNavigate={(sec) => handleNavigate(sec)}
         />
       )}
 

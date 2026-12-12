@@ -35,6 +35,16 @@ export const PAGE_HELP_CONTENT: Record<
       'How do I try out the platform with sample data right now?',
     ],
   },
+  quick_audit: {
+    title: 'Quick Audit & Auto-Triage',
+    simpleTip:
+      'Drop any HAR, OpenAPI, JS, or tool export file to run the entire pipeline in one click, or run a read-only passive security check on an authorized URL.',
+    quickQuestions: [
+      'How do I export a HAR file from Chrome or Firefox DevTools to upload here?',
+      'What does the Safe Passive Live Audit check on my website?',
+      'Why was my URL blocked by the Authorization Engine?',
+    ],
+  },
   programs: {
     title: 'Program Manager',
     simpleTip:

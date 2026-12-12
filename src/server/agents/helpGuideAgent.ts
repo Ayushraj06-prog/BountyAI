@@ -10,6 +10,7 @@ import { redactSensitiveText } from '../security/redaction.ts';
 
 const VALID_SECTIONS = new Set([
   'overview',
+  'quick_audit',
   'programs',
   'scope',
   'authorization',
@@ -28,6 +29,7 @@ const VALID_SECTIONS = new Set([
 
 const SECTION_GUIDE_MAP: Record<string, string> = {
   overview: 'Overview Dashboard — shows your 5-step Quick Start checklist, live KPIs, and recent activity.',
+  quick_audit: 'Quick Audit & Auto-Triage — drop any HAR, OpenAPI, JS, or scanner export for one-click import + 8-agent triage, or run a safe read-only passive audit on an authorized URL.',
   programs: 'Program Manager — add or manage authorized bug bounty programs, set authorization status (DRAFT/AUTHORIZED/PAUSED), and import written policy text.',
   scope: 'Scope Studio — add exact allowed domains/wildcards and explicit exclusions, or auto-extract rules from pasted program policy text.',
   authorization: 'Auth Inspector — test whether any URL, domain, redirect chain, or IP is allowed before testing, with SSRF/private-IP blocking.',

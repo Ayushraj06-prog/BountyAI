@@ -18,6 +18,7 @@ import { ProgramRepository } from './db/repositories/programRepository.ts';
 import { CentralOrchestrator } from './orchestrator/centralOrchestrator.ts';
 import { createApiRouter } from './routes/api.ts';
 import { AuthorizationEngine } from './security/authorizationEngine.ts';
+import { AutomationService } from './services/automationService.ts';
 import { ProgramService } from './services/programService.ts';
 
 export interface ServerContainer {
@@ -39,6 +40,7 @@ export interface ServerContainer {
   helpAgent: HelpGuideAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
+  automationService: AutomationService;
   llmClient: UnifiedLlmClient;
 }
 
@@ -131,6 +133,19 @@ export function createServerContainer(
     reportAgent,
   });
 
+  const automationService = new AutomationService({
+    programRepo,
+    assetRepo,
+    endpointRepo,
+    findingRepo,
+    auditRepo,
+    authEngine,
+    assetAgent,
+    endpointAgent,
+    vulnAgent,
+    orchestrator,
+  });
+
   const apiRouter = createApiRouter({
     config,
     programService,
@@ -148,6 +163,7 @@ export function createServerContainer(
     helpAgent,
     reportAgent,
     orchestrator,
+    automationService,
     llmClient,
     existingTables: () => database.getExistingTables(),
   });
@@ -173,6 +189,7 @@ export function createServerContainer(
     helpAgent,
     reportAgent,
     orchestrator,
+    automationService,
     llmClient,
   };
 }

@@ -109,10 +109,10 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
     },
     {
       step: 2,
-      title: 'Import Recon Data',
-      detail: 'Paste Subfinder, httpx, OpenAPI, or Burp data.',
-      section: 'endpoints',
-      cta: 'Import Data',
+      title: 'Quick Audit / Drop File',
+      detail: 'Drop a HAR/OpenAPI/JS file or run a safe passive check.',
+      section: 'quick_audit',
+      cta: 'Quick Audit',
       done: (metrics?.totalAssets ?? 0) > 0 && (metrics?.totalEndpoints ?? 0) > 0,
     },
     {

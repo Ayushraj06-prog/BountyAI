@@ -713,4 +713,65 @@ export interface HelpAskResponse {
   followUpQuestions: string[];
 }
 
+// ==========================================
+// SAFE PASSIVE AUTOMATION & AUTO-TRIAGE
+// ==========================================
+export interface PassiveAuditRequest {
+  programId: string;
+  targetUrl: string;
+  checkRobotsAndSecurityTxt?: boolean;
+  promoteIssuesToFindings?: boolean;
+}
+
+export interface PassiveLiveAuditResult {
+  programId: string;
+  requestedUrl: string;
+  finalUrl: string;
+  resolvedIps: string[];
+  redirectHops: string[];
+  statusCode: number;
+  contentType: string;
+  responseBytes: number;
+  securityTxtFound: boolean;
+  robotsPathsDiscovered: string[];
+  scriptUrlsDiscovered: string[];
+  httpInspection: HttpSecurityInspectResult;
+  jsAnalysis: JsBundleAnalysisResult | null;
+  promotedFindingsCount: number;
+  auditedAt: string;
+}
+
+export type AutoDetectedFileKind =
+  | 'har'
+  | 'openapi'
+  | 'nuclei'
+  | 'zap'
+  | 'burp_issues'
+  | 'httpx'
+  | 'subfinder'
+  | 'katana'
+  | 'javascript';
+
+export interface AutoTriageRequest {
+  programId: string;
+  fileName?: string;
+  rawContent: string;
+  baseOrigin?: string;
+  runAgentsWorkflow?: boolean;
+}
+
+export interface AutoTriageResult {
+  detectedKind: AutoDetectedFileKind;
+  detectionReason: string;
+  assetsImported: number;
+  endpointsImported: number;
+  findingsImported: number;
+  rejectedOutOfScope: number;
+  jsAnalysis: JsBundleAnalysisResult | null;
+  workflowTasksCompleted: number;
+  priorities: AttackSurfacePriorities;
+  summary: string;
+}
+
+
 
