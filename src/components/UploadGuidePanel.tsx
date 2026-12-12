@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { AutoTriageResult, ProgramSummary } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { prepareUploadedFileContent } from '../lib/harCompactor.ts';
 import type { NavSection } from './Layout.tsx';
 import { BeginnersPlaybookTab } from './BeginnersPlaybookTab.tsx';
 
@@ -195,6 +196,7 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
   const [runAgentsWorkflow, setRunAgentsWorkflow] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [compactionNotice, setCompactionNotice] = useState<string | null>(null);
   const [triageResult, setTriageResult] = useState<AutoTriageResult | null>(null);
 
   const isProgramAuthorized = activeProgram?.authorizationStatus === 'AUTHORIZED';
@@ -417,20 +419,19 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
     setTriageResult(null);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 500_000) {
-      setUploadError('File exceeds 500 KB limit. Trim or split large exports before uploading.');
-      return;
-    }
     setUploadError(null);
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setRawContent(typeof reader.result === 'string' ? reader.result : '');
-    };
-    reader.readAsText(file);
+    setCompactionNotice(null);
+    try {
+      const prepared = await prepareUploadedFileContent(file);
+      setFileName(file.name);
+      setRawContent(prepared.content);
+      setCompactionNotice(prepared.notice);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to read uploaded file');
+    }
   };
 
   const handleLoadSample = () => {
@@ -900,7 +901,7 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Choose file from your computer (max 500 KB)
+                  Choose file from your computer (.har up to 250 MB auto-compacted · other exports up to 15 MB)
                 </label>
                 <label className="flex flex-col items-center justify-center gap-1.5 px-4 py-5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-lg cursor-pointer transition-colors">
                   <Upload className="w-5 h-5 text-[#1D4ED8]" />
@@ -913,10 +914,15 @@ export const UploadGuidePanel: React.FC<UploadGuidePanelProps> = ({
                   <input
                     type="file"
                     accept=".har,.json,.js,.mjs,.txt,.ndjson,.log"
-                    onChange={handleFileChange}
+                    onChange={(e) => void handleFileChange(e)}
                     className="hidden"
                   />
                 </label>
+                {compactionNotice && (
+                  <p className="mt-2 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2">
+                    {compactionNotice}
+                  </p>
+                )}
               </div>
 
               {selectedMethod === 'javascript' && (

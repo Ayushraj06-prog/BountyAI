@@ -92,13 +92,13 @@ const decideApprovalSchema = z.object({
 const assetImportSchema = z.object({
   programId: z.string().trim().min(1),
   format: z.enum(['subfinder', 'amass', 'httpx', 'dns', 'ct_logs']),
-  rawContent: z.string().min(1).max(500_000),
+  rawContent: z.string().min(1).max(20_000_000),
 });
 
 const endpointImportSchema = z.object({
   programId: z.string().trim().min(1),
   format: z.enum(['katana', 'burp', 'zap', 'openapi', 'har', 'javascript']),
-  rawContent: z.string().min(1).max(500_000),
+  rawContent: z.string().min(1).max(20_000_000),
   baseOrigin: z
     .string()
     .trim()
@@ -109,7 +109,7 @@ const endpointImportSchema = z.object({
 const scannerImportSchema = z.object({
   programId: z.string().trim().min(1),
   format: z.enum(['nuclei', 'zap', 'burp']),
-  rawContent: z.string().min(1).max(500_000),
+  rawContent: z.string().min(1).max(20_000_000),
 });
 
 const createFindingSchema = z.object({
@@ -183,7 +183,7 @@ const httpInspectSchema = z.object({
 
 const jsBundleAnalyzeSchema = z.object({
   programId: z.string().trim().min(1),
-  jsSource: z.string().min(1).max(500_000),
+  jsSource: z.string().min(1).max(20_000_000),
   baseOrigin: z
     .string()
     .trim()
@@ -269,7 +269,7 @@ const passiveAuditSchema = z.object({
 const autoTriageSchema = z.object({
   programId: z.string().trim().min(1),
   fileName: z.string().trim().max(260).optional(),
-  rawContent: z.string().min(1).max(500_000),
+  rawContent: z.string().min(1).max(20_000_000),
   baseOrigin: z
     .string()
     .trim()
@@ -284,7 +284,7 @@ const platformImportSchema = z
     platform: z.enum(['hackerone', 'bugcrowd']),
     handleOrUrl: z.string().trim().max(500).optional(),
     programNameOverride: z.string().trim().max(120).optional(),
-    rawExportContent: z.string().max(500_000).optional(),
+    rawExportContent: z.string().max(5_000_000).optional(),
     exportFileName: z.string().trim().max(260).optional(),
     existingProgramId: z.string().trim().max(80).optional(),
     authorizeImmediately: z.boolean().optional(),
@@ -344,7 +344,7 @@ const updateSubmissionSchema = z.object({
 const graphqlAnalyzeSchema = z.object({
   programId: z.string().trim().min(1),
   endpointUrl: z.string().trim().max(2048).optional(),
-  rawSchema: z.string().min(5).max(1_000_000),
+  rawSchema: z.string().min(5).max(5_000_000),
   promoteLeadsToFindings: z.boolean().optional(),
 });
 

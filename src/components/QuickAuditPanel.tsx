@@ -7,6 +7,7 @@ import type {
   ProgramSummary,
 } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { prepareUploadedFileContent } from '../lib/harCompactor.ts';
 
 interface QuickAuditPanelProps {
   programs: ProgramSummary[];
@@ -80,6 +81,7 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
   const [runAgentsWorkflow, setRunAgentsWorkflow] = useState(true);
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageError, setTriageError] = useState<string | null>(null);
+  const [compactionNotice, setCompactionNotice] = useState<string | null>(null);
   const [triageResult, setTriageResult] = useState<AutoTriageResult | null>(null);
 
   // Safe Passive Site Audit state
@@ -90,20 +92,19 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
   const [passiveError, setPassiveError] = useState<string | null>(null);
   const [passiveResult, setPassiveResult] = useState<PassiveLiveAuditResult | null>(null);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 500_000) {
-      setTriageError('File exceeds 500 KB limit. Trim or split large exports before uploading.');
-      return;
-    }
     setTriageError(null);
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setRawContent(typeof reader.result === 'string' ? reader.result : '');
-    };
-    reader.readAsText(file);
+    setCompactionNotice(null);
+    try {
+      const prepared = await prepareUploadedFileContent(file);
+      setFileName(file.name);
+      setRawContent(prepared.content);
+      setCompactionNotice(prepared.notice);
+    } catch (err) {
+      setTriageError(err instanceof Error ? err.message : 'Unable to read uploaded file');
+    }
   };
 
   const handleRunAutoTriage = async (e: React.FormEvent) => {
@@ -253,7 +254,7 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Upload Export File (.har, .json, .js, .txt — max 500 KB)
+                    Upload Export File (.har up to 250 MB auto-compacted · .json/.js/.txt up to 15 MB)
                   </label>
                   <label className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-lg cursor-pointer">
                     <Upload className="w-4 h-4 text-[#1D4ED8]" />
@@ -261,7 +262,7 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
                     <input
                       type="file"
                       accept=".har,.json,.js,.mjs,.txt,.ndjson,.log"
-                      onChange={handleFileUpload}
+                      onChange={(e) => void handleFileUpload(e)}
                       className="hidden"
                     />
                   </label>
@@ -280,6 +281,12 @@ export const QuickAuditPanel: React.FC<QuickAuditPanelProps> = ({
                   />
                 </div>
               </div>
+
+              {compactionNotice && (
+                <p className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2">
+                  {compactionNotice}
+                </p>
+              )}
 
               <textarea
                 rows={6}
