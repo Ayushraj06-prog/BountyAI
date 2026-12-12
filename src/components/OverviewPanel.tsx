@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CheckCircle2, HelpCircle } from 'lucide-react';
 import type { AuditLogEntry, OverviewMetrics, ProgramSummary } from '../shared/types.ts';
 import type { NavSection } from './Layout.tsx';
 
@@ -19,6 +19,7 @@ interface OverviewPanelProps {
   recentLogs: AuditLogEntry[];
   loading: boolean;
   onNavigate: (section: NavSection, programId?: string) => void;
+  onOpenHelp: (prompt?: string) => void;
 }
 
 const SEVERITY_COLORS: Record<string, string> = {
@@ -75,6 +76,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
   recentLogs,
   loading,
   onNavigate,
+  onOpenHelp,
 }) => {
   if (loading && !metrics) {
     return (
@@ -89,6 +91,56 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
     );
   }
 
+  const quickSteps: Array<{
+    step: number;
+    title: string;
+    detail: string;
+    section: NavSection;
+    cta: string;
+    done: boolean;
+  }> = [
+    {
+      step: 1,
+      title: 'Pick Program & Scope',
+      detail: 'Confirm allowed domains and exclusions.',
+      section: 'scope',
+      cta: 'Check Scope',
+      done: (metrics?.authorizedPrograms ?? 0) > 0,
+    },
+    {
+      step: 2,
+      title: 'Import Recon Data',
+      detail: 'Paste Subfinder, httpx, OpenAPI, or Burp data.',
+      section: 'endpoints',
+      cta: 'Import Data',
+      done: (metrics?.totalAssets ?? 0) > 0 && (metrics?.totalEndpoints ?? 0) > 0,
+    },
+    {
+      step: 3,
+      title: 'Hunt for Real Bugs',
+      detail: 'Run Priority Queue, IDOR Diff, JWT & JS Miner.',
+      section: 'hunting',
+      cta: 'Open Lab',
+      done: (metrics?.potentialFindings ?? 0) > 0,
+    },
+    {
+      step: 4,
+      title: 'Verify & Save Evidence',
+      detail: 'Triage alerts, ask AI, and vault captures.',
+      section: 'vulnerabilities',
+      cta: 'Triage',
+      done: (metrics?.validatedFindings ?? 0) > 0,
+    },
+    {
+      step: 5,
+      title: 'Export Clean Report',
+      detail: 'Download Markdown, HTML, or JSON report.',
+      section: 'reports',
+      cta: 'Build Report',
+      done: (metrics?.totalReports ?? 0) > 0,
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -97,23 +149,76 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
             Vulnerability Intelligence Overview
           </h1>
           <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-            Authorized programs, normalized attack surfaces, discovered endpoints, correlated
-            findings, and multi-agent research workflows backed by {metrics?.schemaTableCount ?? 18}{' '}
-            SQLite tables.
+            Follow the 5-step guided workflow below or ask the Help Agent anytime if you get stuck.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigate('agents')}
+            onClick={() =>
+              onOpenHelp(
+                'Walk me through how to use BountyAI step by step to find my first real bug safely.',
+              )
+            }
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1D4ED8] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
           >
-            <span>Open Agent Control</span>
+            <HelpCircle className="w-4 h-4" />
+            <span>Guided Walkthrough</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('hunting')}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg transition-colors whitespace-nowrap"
+          >
+            <span>Start Bug Hunting</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
+
+      {/* 5-Step Easy Quick Start Workflow */}
+      <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Quick Start Workflow (5 Simple Steps)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Click any step below to jump straight in — sample data is preloaded so you can try everything right away.
+            </p>
+          </div>
+          <span className="text-xs font-mono tabular-nums text-[#15803D] font-medium">
+            {quickSteps.filter((s) => s.done).length} / 5 steps have data
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {quickSteps.map((item) => (
+            <button
+              key={item.step}
+              type="button"
+              onClick={() => onNavigate(item.section)}
+              className="text-left p-4 border border-slate-200 rounded-lg hover:border-[#1D4ED8] hover:bg-slate-50/70 transition-colors flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-mono font-semibold text-slate-500">
+                    Step {item.step}
+                  </span>
+                  {item.done && <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />}
+                </div>
+                <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                <p className="text-xs text-slate-600 leading-relaxed">{item.detail}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8]">
+                <span>{item.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Primary 4-Column KPI Strip */}
       <section className="bg-white border border-slate-200 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">

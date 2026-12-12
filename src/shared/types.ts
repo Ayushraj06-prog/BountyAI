@@ -536,3 +536,181 @@ export interface OverviewMetrics {
     approvalRequired: number;
   }>;
 }
+
+// ==========================================
+// ADVANCED BUG HUNTING ANALYZERS
+// ==========================================
+export type AccessControlDiffVerdict =
+  | 'LIKELY_BOLA_IDOR'
+  | 'LIKELY_BFLA_PRIVILEGE_GAP'
+  | 'EXCESSIVE_DATA_EXPOSURE'
+  | 'AUTH_ENFORCED_PROPERLY'
+  | 'INCONCLUSIVE_MANUAL_CHECK';
+
+export interface AccessControlDiffRequest {
+  programId: string;
+  endpointUrl: string;
+  httpMethod: string;
+  baselineLabel: string;
+  comparisonLabel: string;
+  baselineResponseRaw: string;
+  comparisonResponseRaw: string;
+}
+
+export interface AccessControlDiffResult {
+  verdict: AccessControlDiffVerdict;
+  recommendedSeverity: FindingSeverity;
+  cweId: string;
+  confidenceScore: number;
+  baselineStatus: number | null;
+  comparisonStatus: number | null;
+  baselineLength: number;
+  comparisonLength: number;
+  keyOverlapRatio: number;
+  identicalValueRatio: number;
+  sharedKeys: string[];
+  baselineOnlyKeys: string[];
+  comparisonOnlyKeys: string[];
+  sensitiveFieldsExposed: Array<{ path: string; category: string; sampleRedacted: string }>;
+  observedFacts: string[];
+  falsePositiveChecks: string[];
+  safeVerificationSteps: string[];
+  summary: string;
+}
+
+export interface SecurityCheckIssue {
+  id: string;
+  area: 'JWT' | 'CORS' | 'CSP' | 'COOKIE' | 'HEADERS' | 'LEAKAGE';
+  title: string;
+  severity: FindingSeverity;
+  cweId: string;
+  observedValue: string;
+  technicalReason: string;
+  safeVerification: string;
+  remediation: string;
+}
+
+export interface DecodedJwtSummary {
+  source: string;
+  header: Record<string, unknown>;
+  payloadRedacted: Record<string, unknown>;
+  algorithm: string;
+  expiresAt: string | null;
+  isExpired: boolean | null;
+  ttlHours: number | null;
+}
+
+export interface HttpSecurityInspectResult {
+  statusCode: number | null;
+  headerCount: number;
+  jwtsDecoded: DecodedJwtSummary[];
+  issues: SecurityCheckIssue[];
+  securityHeaderScore: number;
+  summary: string;
+}
+
+export interface JsRouteMatch {
+  path: string;
+  methodHint: string;
+  line: number;
+  context: string;
+  isAuthOrAdmin: boolean;
+  isShadowUndocumented: boolean;
+}
+
+export interface JsSinkMatch {
+  sink: string;
+  category: 'DOM_XSS' | 'POSTMESSAGE' | 'OPEN_REDIRECT' | 'DYNAMIC_EXEC' | 'CLIENT_AUTH_GATE';
+  severity: FindingSeverity;
+  cweId: string;
+  line: number;
+  snippet: string;
+  guidance: string;
+}
+
+export interface JsBundleAnalysisResult {
+  linesScanned: number;
+  routes: JsRouteMatch[];
+  shadowRouteCount: number;
+  graphqlOperations: Array<{ type: string; name: string; line: number }>;
+  sinks: JsSinkMatch[];
+  cloudReferences: Array<{ provider: string; reference: string; line: number }>;
+  featureFlags: Array<{ name: string; line: number }>;
+  summary: string;
+}
+
+export type ParameterLeadBucket =
+  | 'IDOR_OBJECT_REF'
+  | 'SSRF_REDIRECT'
+  | 'AUTH_PRIVILEGE'
+  | 'FILE_PATH_TEMPLATE'
+  | 'QUERY_FILTER';
+
+export interface PrioritizedTarget {
+  endpointId: string;
+  url: string;
+  httpMethod: string;
+  pathPattern: string;
+  priorityScore: number;
+  isShadowApi: boolean;
+  isAuthRoute: boolean;
+  objectRefRisk: boolean;
+  sensitiveFields: string[];
+  parameterLeads: Array<{ name: string; bucket: ParameterLeadBucket }>;
+  reasons: string[];
+  recommendedChecks: string[];
+}
+
+export interface CorrelatedAttackChain {
+  id: string;
+  title: string;
+  severity: FindingSeverity;
+  cweId: string;
+  confidence: number;
+  signals: string[];
+  affectedEndpoints: string[];
+  hypothesis: string;
+  safeManualPlan: string[];
+}
+
+export interface AttackSurfacePriorities {
+  programId: string;
+  totalEndpointsAnalyzed: number;
+  shadowApiCount: number;
+  highPriorityCount: number;
+  parameterSummary: Array<{ bucket: ParameterLeadBucket; count: number; topParams: string[] }>;
+  prioritizedTargets: PrioritizedTarget[];
+  attackChains: CorrelatedAttackChain[];
+}
+
+// ==========================================
+// HELP GUIDE AGENT
+// ==========================================
+export interface HelpChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface HelpAskRequest {
+  question: string;
+  currentSection: string;
+  programId?: string;
+  provider?: AiProviderType;
+  model?: string;
+  history?: HelpChatMessage[];
+}
+
+export interface HelpAskResponse {
+  providerUsed: AiProviderType;
+  modelUsed: string;
+  answer: string;
+  stepByStep: string[];
+  suggestedNavigation: {
+    section: string;
+    label: string;
+    reason: string;
+  } | null;
+  followUpQuestions: string[];
+}
+
+

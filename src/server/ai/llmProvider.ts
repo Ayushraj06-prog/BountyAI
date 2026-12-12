@@ -7,6 +7,7 @@ export interface StructuredLlmRequest {
   model?: string;
   systemInstruction: string;
   userPrompt: string;
+  schemaKind?: 'analysis' | 'help';
 }
 
 export interface StructuredLlmResponse {
@@ -87,6 +88,41 @@ const ANALYSIS_RESPONSE_SCHEMA = {
   ],
 };
 
+const HELP_GUIDE_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    answer: {
+      type: Type.STRING,
+      description: 'Friendly, plain-English explanation that directly helps the user get unstuck.',
+    },
+    stepByStep: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 to 5 short, concrete click-by-click steps inside BountyAI.',
+    },
+    suggestedNavigation: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        section: {
+          type: Type.STRING,
+          description:
+            'One of: overview, programs, scope, authorization, assets, endpoints, hunting, vulnerabilities, ai, agents, evidence, reports, audit, settings',
+        },
+        label: { type: Type.STRING },
+        reason: { type: Type.STRING },
+      },
+      required: ['section', 'label', 'reason'],
+    },
+    followUpQuestions: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 to 3 helpful next questions the user might want to click.',
+    },
+  },
+  required: ['answer', 'stepByStep', 'followUpQuestions'],
+};
+
 /**
  * Unified server-side LLM abstraction supporting Cloud AI (Gemini via @google/genai)
  * and Local AI (Ollama loopback inference) with retries and strict JSON output.
@@ -143,7 +179,8 @@ export class UnifiedLlmClient {
           config: {
             systemInstruction: req.systemInstruction,
             responseMimeType: 'application/json',
-            responseSchema: ANALYSIS_RESPONSE_SCHEMA,
+            responseSchema:
+              req.schemaKind === 'help' ? HELP_GUIDE_RESPONSE_SCHEMA : ANALYSIS_RESPONSE_SCHEMA,
           },
         });
         const text = (response.text ?? '').trim();

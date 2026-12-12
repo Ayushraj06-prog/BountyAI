@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AiResearchAnalyst } from '../agents/aiResearchAnalyst.ts';
 import type { AssetIntelligenceAgent } from '../agents/assetIntelligenceAgent.ts';
 import type { EndpointIntelligenceAgent } from '../agents/endpointIntelligenceAgent.ts';
+import type { HelpGuideAgent } from '../agents/helpGuideAgent.ts';
 import type { ReportGenerationAgent } from '../agents/reportGenerationAgent.ts';
 import type { VulnerabilityIntelligenceAgent } from '../agents/vulnerabilityIntelligenceAgent.ts';
 import type { UnifiedLlmClient } from '../ai/llmProvider.ts';
@@ -16,6 +17,12 @@ import type { FindingRepository } from '../db/repositories/findingRepository.ts'
 import type { CentralOrchestrator } from '../orchestrator/centralOrchestrator.ts';
 import type { AuthorizationEngine } from '../security/authorizationEngine.ts';
 import { calculateCvss31 } from '../security/cvss.ts';
+import {
+  analyzeAccessControlDiff,
+  analyzeHttpAndJwtSecurity,
+  analyzeJavaScriptBundle,
+  computeAttackSurfacePriorities,
+} from '../analyzers/deepResearchAnalyzers.ts';
 import type { ProgramService } from '../services/programService.ts';
 
 const createProgramSchema = z.object({
@@ -152,6 +159,35 @@ const aiAnalyzeSchema = z.object({
   findingId: z.string().trim().optional(),
 });
 
+const accessDiffSchema = z.object({
+  programId: z.string().trim().min(1),
+  endpointUrl: z.string().trim().min(1).max(2048),
+  httpMethod: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']).default('GET'),
+  baselineLabel: z.string().trim().min(1).max(80).default('Account A (Owner/Admin)'),
+  comparisonLabel: z.string().trim().min(1).max(80).default('Account B (Other User)'),
+  baselineResponseRaw: z.string().min(1).max(200_000),
+  comparisonResponseRaw: z.string().min(1).max(200_000),
+  promoteToFinding: z.boolean().optional(),
+});
+
+const httpInspectSchema = z.object({
+  programId: z.string().trim().min(1),
+  endpointUrl: z.string().trim().max(2048).optional(),
+  suppliedOrigin: z.string().trim().max(500).optional(),
+  rawInput: z.string().min(1).max(200_000),
+});
+
+const jsBundleAnalyzeSchema = z.object({
+  programId: z.string().trim().min(1),
+  jsSource: z.string().min(1).max(500_000),
+  baseOrigin: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Base origin must start with http:// or https://')
+    .optional(),
+  importRoutesToInventory: z.boolean().optional(),
+});
+
 const enqueueTaskSchema = z.object({
   programId: z.string().trim().min(1),
   agentName: z.enum([
@@ -196,6 +232,23 @@ const createNoteSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
 });
 
+const helpAskSchema = z.object({
+  question: z.string().trim().min(2).max(2000),
+  currentSection: z.string().trim().min(1).max(40).default('overview'),
+  programId: z.string().trim().max(80).optional(),
+  provider: z.enum(['gemini', 'ollama']).optional(),
+  model: z.string().trim().max(80).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(3000),
+      }),
+    )
+    .max(12)
+    .optional(),
+});
+
 export function createApiRouter(deps: {
   config: AppConfig;
   programService: ProgramService;
@@ -210,6 +263,7 @@ export function createApiRouter(deps: {
   endpointAgent: EndpointIntelligenceAgent;
   vulnAgent: VulnerabilityIntelligenceAgent;
   aiAnalyst: AiResearchAnalyst;
+  helpAgent: HelpGuideAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   llmClient: UnifiedLlmClient;
@@ -230,6 +284,7 @@ export function createApiRouter(deps: {
     endpointAgent,
     vulnAgent,
     aiAnalyst,
+    helpAgent,
     reportAgent,
     orchestrator,
     llmClient,
@@ -758,6 +813,175 @@ export function createApiRouter(deps: {
       limit: Number.isFinite(limit) ? limit : 100,
     });
     res.json({ logs });
+  });
+
+  // Advanced Bug-Hunting Analytical Workbench
+  router.get('/research/priorities/:programId', (req, res) => {
+    const programId = req.params.programId;
+    if (!programService.getProgram(programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+    const priorities = computeAttackSurfacePriorities({
+      programId,
+      assets: assetRepo.listAssets(programId),
+      endpoints: endpointRepo.listEndpoints(programId),
+      apiEndpoints: endpointRepo.listApiEndpoints(programId),
+      findings: findingRepo.listFindings({ programId }),
+    });
+    res.json({ priorities });
+  });
+
+  router.post('/research/diff-access', (req, res) => {
+    const parsed = accessDiffSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    if (!programService.getProgram(parsed.data.programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+
+    const diff = analyzeAccessControlDiff(parsed.data);
+    let promotedFinding = null;
+
+    if (parsed.data.promoteToFinding && diff.verdict !== 'AUTH_ENFORCED_PROPERLY') {
+      const auth = authEngine.evaluate({
+        programId: parsed.data.programId,
+        target: parsed.data.endpointUrl,
+        consumeBudget: false,
+      });
+      if (!auth.allowed) {
+        res.status(403).json({
+          error: `Cannot promote finding: endpoint blocked by AuthorizationEngine (${auth.reason})`,
+          diff,
+        });
+        return;
+      }
+
+      const category =
+        diff.verdict === 'LIKELY_BFLA_PRIVILEGE_GAP'
+          ? 'Broken Access Control'
+          : diff.verdict === 'EXCESSIVE_DATA_EXPOSURE'
+            ? 'Information Disclosure'
+            : 'IDOR / Broken Object Level Authorization';
+
+      const created = findingRepo.create({
+        programId: parsed.data.programId,
+        title: `${category}: ${parsed.data.httpMethod} ${parsed.data.endpointUrl}`,
+        affectedEndpoint: parsed.data.endpointUrl,
+        vulnerabilityCategory: category,
+        severity: diff.recommendedSeverity,
+        confidenceScore: diff.confidenceScore,
+        cweId: diff.cweId,
+        technicalExplanation: `${diff.summary}\n\nObserved Facts:\n- ${diff.observedFacts.join('\n- ')}`,
+        remediation:
+          'Enforce server-side object ownership and role authorization checks on every request using the authenticated principal.',
+      });
+      promotedFinding = created.finding;
+    }
+
+    auditRepo.log({
+      programId: parsed.data.programId,
+      action: 'ACCESS_CONTROL_DIFF_ANALYZED',
+      resourceType: 'RESEARCH_ANALYZER',
+      resourceId: promotedFinding?.id ?? parsed.data.programId,
+      outcome: 'SUCCESS',
+      details: {
+        endpointUrl: parsed.data.endpointUrl,
+        verdict: diff.verdict,
+        keyOverlapRatio: diff.keyOverlapRatio,
+        promotedFindingId: promotedFinding?.id ?? null,
+      },
+    });
+
+    res.json({ diff, promotedFinding });
+  });
+
+  router.post('/research/inspect-http', (req, res) => {
+    const parsed = httpInspectSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    if (!programService.getProgram(parsed.data.programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+
+    const inspection = analyzeHttpAndJwtSecurity(parsed.data.rawInput, parsed.data.suppliedOrigin);
+    auditRepo.log({
+      programId: parsed.data.programId,
+      action: 'HTTP_JWT_SECURITY_INSPECTED',
+      resourceType: 'RESEARCH_ANALYZER',
+      resourceId: parsed.data.programId,
+      outcome: 'SUCCESS',
+      details: {
+        issueCount: inspection.issues.length,
+        jwtCount: inspection.jwtsDecoded.length,
+        securityHeaderScore: inspection.securityHeaderScore,
+      },
+    });
+    res.json({ inspection });
+  });
+
+  router.post('/research/analyze-js', (req, res) => {
+    const parsed = jsBundleAnalyzeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+      return;
+    }
+    if (!programService.getProgram(parsed.data.programId)) {
+      res.status(404).json({ error: 'Program not found' });
+      return;
+    }
+
+    const documentedApi = endpointRepo.listApiEndpoints(parsed.data.programId);
+    const analysis = analyzeJavaScriptBundle(parsed.data.jsSource, documentedApi);
+    let importResult = null;
+
+    if (parsed.data.importRoutesToInventory && parsed.data.baseOrigin) {
+      importResult = endpointAgent.importEndpoints(
+        parsed.data.programId,
+        'javascript',
+        parsed.data.jsSource,
+        parsed.data.baseOrigin,
+      );
+    }
+
+    auditRepo.log({
+      programId: parsed.data.programId,
+      action: 'JS_BUNDLE_ANALYZED',
+      resourceType: 'RESEARCH_ANALYZER',
+      resourceId: parsed.data.programId,
+      outcome: 'SUCCESS',
+      details: {
+        routesExtracted: analysis.routes.length,
+        shadowRouteCount: analysis.shadowRouteCount,
+        sinksFound: analysis.sinks.length,
+        importedEndpoints: importResult?.importedEndpoints ?? 0,
+      },
+    });
+
+    res.json({ analysis, importResult });
+  });
+
+  // Context-Aware Help Guide Agent
+  router.post('/help/ask', async (req, res) => {
+    const parsed = helpAskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please enter a clear question (2–2000 characters).' });
+      return;
+    }
+    try {
+      const reply = await helpAgent.ask(parsed.data);
+      res.json({ reply });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Help Agent could not reach the AI model.',
+      });
+    }
   });
 
   return router;

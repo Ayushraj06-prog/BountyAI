@@ -14,6 +14,7 @@ import { ScopeStudioPanel } from './components/ScopeStudioPanel.tsx';
 import { AuthInspectorPanel } from './components/AuthInspectorPanel.tsx';
 import { AssetIntelligencePanel } from './components/AssetIntelligencePanel.tsx';
 import { EndpointIntelligencePanel } from './components/EndpointIntelligencePanel.tsx';
+import { BugHuntingLabPanel } from './components/BugHuntingLabPanel.tsx';
 import { VulnerabilityPanel } from './components/VulnerabilityPanel.tsx';
 import { AiResearchPanel } from './components/AiResearchPanel.tsx';
 import { AgentControlPanel } from './components/AgentControlPanel.tsx';
@@ -22,12 +23,15 @@ import { ReportsPanel } from './components/ReportsPanel.tsx';
 import { AuditApprovalsPanel } from './components/AuditApprovalsPanel.tsx';
 import { SettingsPanel } from './components/SettingsPanel.tsx';
 import { ArchitectureReviewPanel } from './components/ArchitectureReviewPanel.tsx';
+import { HelpAgentDrawer } from './components/HelpAgentDrawer.tsx';
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
   const [showCreateProgram, setShowCreateProgram] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpInitialPrompt, setHelpInitialPrompt] = useState<string | null>(null);
 
   const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
@@ -90,18 +94,28 @@ export default function App() {
     setActiveSection('reports');
   };
 
+  const handleOpenHelp = (prompt?: string) => {
+    if (prompt) {
+      setHelpInitialPrompt(prompt);
+    }
+    setHelpOpen(true);
+  };
+
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'PENDING').length;
+  const activeProgram = programs.find((p) => p.id === selectedProgramId) ?? programs[0] ?? null;
 
   return (
-    <Layout
-      activeSection={activeSection}
-      onSelectSection={(sec) => {
-        setActiveSection(sec);
-        if (sec !== 'programs') setShowCreateProgram(false);
-      }}
-      onNewProgram={handleNewProgram}
-      pendingApprovalsCount={pendingApprovalsCount}
-    >
+    <>
+      <Layout
+        activeSection={activeSection}
+        onSelectSection={(sec) => {
+          setActiveSection(sec);
+          if (sec !== 'programs') setShowCreateProgram(false);
+        }}
+        onNewProgram={handleNewProgram}
+        onOpenHelp={handleOpenHelp}
+        pendingApprovalsCount={pendingApprovalsCount}
+      >
       {loadError && (
         <div className="mb-6 p-4 bg-white border border-red-200 rounded-lg flex items-center justify-between gap-4">
           <p className="text-xs text-[#B91C1C] font-medium">{loadError}</p>
@@ -122,6 +136,7 @@ export default function App() {
           recentLogs={auditLogs}
           loading={loading}
           onNavigate={handleNavigate}
+          onOpenHelp={handleOpenHelp}
         />
       )}
 
@@ -170,6 +185,16 @@ export default function App() {
           selectedProgramId={selectedProgramId}
           onSelectProgram={setSelectedProgramId}
           onRefreshGlobal={refreshAll}
+        />
+      )}
+
+      {activeSection === 'hunting' && (
+        <BugHuntingLabPanel
+          programs={programs}
+          selectedProgramId={selectedProgramId}
+          onSelectProgram={setSelectedProgramId}
+          onRefreshGlobal={refreshAll}
+          onOpenFindings={() => setActiveSection('vulnerabilities')}
         />
       )}
 
@@ -239,6 +264,17 @@ export default function App() {
       )}
 
       {activeSection === 'architecture' && <ArchitectureReviewPanel />}
-    </Layout>
+      </Layout>
+
+      <HelpAgentDrawer
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        currentSection={activeSection}
+        activeProgram={activeProgram}
+        onNavigate={(section) => handleNavigate(section)}
+        initialPrompt={helpInitialPrompt}
+        onConsumeInitialPrompt={() => setHelpInitialPrompt(null)}
+      />
+    </>
   );
 }

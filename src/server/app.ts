@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import { AiResearchAnalyst } from './agents/aiResearchAnalyst.ts';
 import { AssetIntelligenceAgent } from './agents/assetIntelligenceAgent.ts';
 import { EndpointIntelligenceAgent } from './agents/endpointIntelligenceAgent.ts';
+import { HelpGuideAgent } from './agents/helpGuideAgent.ts';
 import { ReportGenerationAgent } from './agents/reportGenerationAgent.ts';
 import { VulnerabilityIntelligenceAgent } from './agents/vulnerabilityIntelligenceAgent.ts';
 import { UnifiedLlmClient } from './ai/llmProvider.ts';
@@ -35,6 +36,7 @@ export interface ServerContainer {
   endpointAgent: EndpointIntelligenceAgent;
   vulnAgent: VulnerabilityIntelligenceAgent;
   aiAnalyst: AiResearchAnalyst;
+  helpAgent: HelpGuideAgent;
   reportAgent: ReportGenerationAgent;
   orchestrator: CentralOrchestrator;
   llmClient: UnifiedLlmClient;
@@ -98,6 +100,15 @@ export function createServerContainer(
     auditRepo,
   });
 
+  const helpAgent = new HelpGuideAgent({
+    llm: llmClient,
+    programRepo,
+    assetRepo,
+    endpointRepo,
+    findingRepo,
+    auditRepo,
+  });
+
   const reportAgent = new ReportGenerationAgent({
     programRepo,
     findingRepo,
@@ -134,6 +145,7 @@ export function createServerContainer(
     endpointAgent,
     vulnAgent,
     aiAnalyst,
+    helpAgent,
     reportAgent,
     orchestrator,
     llmClient,
@@ -158,6 +170,7 @@ export function createServerContainer(
     endpointAgent,
     vulnAgent,
     aiAnalyst,
+    helpAgent,
     reportAgent,
     orchestrator,
     llmClient,

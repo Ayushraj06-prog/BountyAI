@@ -37,6 +37,13 @@ import type {
   ScopeRule,
   ScopeRuleAction,
   ScopeRuleType,
+  AccessControlDiffRequest,
+  AccessControlDiffResult,
+  AttackSurfacePriorities,
+  HelpAskRequest,
+  HelpAskResponse,
+  HttpSecurityInspectResult,
+  JsBundleAnalysisResult,
   ValidationStatus,
 } from '../shared/types.ts';
 
@@ -442,5 +449,59 @@ export const api = {
     const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await requestJson<{ logs: AuditLogEntry[] }>(`/api/audit-logs${qs}`);
     return res.logs;
+  },
+
+  // Advanced Bug-Hunting Analyzers
+  getAttackSurfacePriorities: async (programId: string): Promise<AttackSurfacePriorities> => {
+    const res = await requestJson<{ priorities: AttackSurfacePriorities }>(
+      `/api/research/priorities/${encodeURIComponent(programId)}`,
+    );
+    return res.priorities;
+  },
+
+  diffAccessControl: async (
+    body: AccessControlDiffRequest & { promoteToFinding?: boolean },
+  ): Promise<{ diff: AccessControlDiffResult; promotedFinding: FindingRecord | null }> => {
+    return requestJson<{ diff: AccessControlDiffResult; promotedFinding: FindingRecord | null }>(
+      '/api/research/diff-access',
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+  },
+
+  inspectHttpSecurity: async (body: {
+    programId: string;
+    endpointUrl?: string;
+    suppliedOrigin?: string;
+    rawInput: string;
+  }): Promise<HttpSecurityInspectResult> => {
+    const res = await requestJson<{ inspection: HttpSecurityInspectResult }>(
+      '/api/research/inspect-http',
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+    return res.inspection;
+  },
+
+  analyzeJsBundle: async (body: {
+    programId: string;
+    jsSource: string;
+    baseOrigin?: string;
+    importRoutesToInventory?: boolean;
+  }): Promise<{ analysis: JsBundleAnalysisResult; importResult: EndpointImportResult | null }> => {
+    return requestJson<{
+      analysis: JsBundleAnalysisResult;
+      importResult: EndpointImportResult | null;
+    }>('/api/research/analyze-js', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  // Help Guide Agent
+  askHelpAgent: async (body: HelpAskRequest): Promise<HelpAskResponse> => {
+    const res = await requestJson<{ reply: HelpAskResponse }>('/api/help/ask', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return res.reply;
   },
 };
